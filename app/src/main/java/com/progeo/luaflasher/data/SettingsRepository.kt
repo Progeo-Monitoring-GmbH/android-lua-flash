@@ -40,13 +40,17 @@ class SettingsRepository(private val context: Context) {
         val backendUrl = stringPreferencesKey("backend_url")
     }
 
+    /**
+     * Release builds (Play) have no developer mode: no unsigned bundles and always the ProGeo servers,
+     * even if an older install left other values behind.
+     */
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
         AppSettings(
             channel = p[Keys.channel] ?: AppSettings.DEFAULT_CHANNEL,
-            baseUrl = p[Keys.baseUrl] ?: AppSettings.DEFAULT_BASE_URL,
-            developerMode = p[Keys.developerMode] ?: false,
+            baseUrl = p[Keys.baseUrl]?.takeIf { DEVELOPER_MODE_AVAILABLE } ?: AppSettings.DEFAULT_BASE_URL,
+            developerMode = DEVELOPER_MODE_AVAILABLE && p[Keys.developerMode] == true,
             autoReset = p[Keys.autoReset] ?: false,
-            backendUrl = p[Keys.backendUrl] ?: AppSettings.DEFAULT_BACKEND_URL,
+            backendUrl = p[Keys.backendUrl]?.takeIf { DEVELOPER_MODE_AVAILABLE } ?: AppSettings.DEFAULT_BACKEND_URL,
         )
     }
 
@@ -69,4 +73,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun setAutoReset(on: Boolean) = context.dataStore.edit { it[Keys.autoReset] = on }
 
     private fun normalize(url: String) = url.trim().let { u -> if (u.endsWith("/")) u else "$u/" }
+
+    companion object {
+        /** Developer mode (unsigned bundles, other servers) exists only in debug builds. */
+        val DEVELOPER_MODE_AVAILABLE: Boolean = BuildConfig.DEBUG
+    }
 }

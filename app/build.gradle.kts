@@ -16,7 +16,7 @@ android {
         applicationId = "com.progeo.luaflasher"
         minSdk = 29
         targetSdk = 36
-        // Compared with min_app_version of the channel file.
+        // Compared with min_app_version of the channel files; raise it by one for every Play upload.
         versionCode = 1
         versionName = "0.1.0"
 
@@ -24,9 +24,30 @@ android {
         buildConfigField("String", "BACKEND_URL", "\"https://api.progeo.com/\"")
     }
 
+    // Play upload key. The keystore and its password stay outside the repo, in ~/.gradle/gradle.properties
+    // (luaflasher.upload.*) or the matching LUAFLASHER_UPLOAD_* environment variables (CI). Without them
+    // release builds are unsigned and Play rejects them.
+    fun uploadProperty(name: String) = providers.gradleProperty("luaflasher.upload.$name")
+        .orElse(providers.environmentVariable("LUAFLASHER_UPLOAD_" + name.replace(Regex("([A-Z])"), "_$1").uppercase()))
+        .orNull
+    val uploadStoreFile = uploadProperty("storeFile")
+
+    signingConfigs {
+        if (uploadStoreFile != null) {
+            create("release") {
+                storeFile = file(uploadStoreFile)
+                storePassword = uploadProperty("storePassword")
+                keyAlias = uploadProperty("keyAlias") ?: "upload"
+                // PKCS12 keystores have a single password for store and key.
+                keyPassword = uploadProperty("keyPassword") ?: storePassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 

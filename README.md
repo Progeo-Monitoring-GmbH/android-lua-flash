@@ -37,6 +37,35 @@ Optional test inputs:
 - `-PbundleZip=<path>`: a downloaded bundle zip with its `.zip.sig` next to it; checks signature and contents.
 - `-PluaInterpreter=<path to lua5.3>`: round-trips the generated device config through real Lua.
 
+### Release (Google Play)
+
+Release builds are signed with the Play **upload key**. The keystore and its password are never in the
+repository. Create the keystore once (keep it and the password in the password manager):
+
+```sh
+keytool -genkeypair -v -storetype PKCS12 -keystore progeo-luaflasher-upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
+```
+
+and put it into `~/.gradle/gradle.properties`:
+
+```properties
+luaflasher.upload.storeFile=C:/path/to/progeo-luaflasher-upload.jks
+luaflasher.upload.storePassword=…
+luaflasher.upload.keyAlias=upload
+```
+
+On CI use the environment variables `LUAFLASHER_UPLOAD_STORE_FILE`, `LUAFLASHER_UPLOAD_STORE_PASSWORD` and
+`LUAFLASHER_UPLOAD_KEY_ALIAS` instead. Without them, release builds are unsigned and Play rejects them.
+
+```sh
+./gradlew :app:bundleRelease   # app/build/outputs/bundle/release/app-release.aab → Play Console
+```
+
+Raise `versionCode` in `app/build.gradle.kts` by one before every upload. Release builds have no developer
+mode: no unsigned bundles, always the ProGeo servers. The app is distributed through the Play Console's
+internal testing track: steps, store texts, the foreground service declaration and the privacy notice are in
+[play-store/](play-store/README.md).
+
 ## Layout
 
 - `core/`: plain Kotlin, no Android: ROM bootloader (SLIP, sync, flash), NodeMCU console and upload,

@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.progeo.luaflasher.BuildConfig
 import com.progeo.core.auth.AuthState
 import com.progeo.luaflasher.data.AppSettings
+import com.progeo.luaflasher.data.SettingsRepository
 import com.progeo.luaflasher.graph
 import com.progeo.core.ui.Section
 import kotlinx.coroutines.launch
@@ -99,7 +100,7 @@ fun SettingsScreen(onImpressum: () -> Unit) {
             ) { scope.launch { graph.settings.setAutoReset(it) } }
         }
 
-        Section("Developer") {
+        if (SettingsRepository.DEVELOPER_MODE_AVAILABLE) Section("Developer") {
             SwitchRow(
                 "Developer mode",
                 "Allows importing unsigned bundles and changing the server. Unsigned bundles are marked everywhere.",
