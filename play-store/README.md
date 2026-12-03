@@ -35,6 +35,7 @@ Limits of internal testing:
 | ⬜ | Test a signed release build with real hardware: LUA board, router, M5Stack | team |
 | ⬜ | Foreground service declaration and video ([details](foreground-service-declaration.md)) | team |
 | ⬜ | Privacy notice reviewed and handed to the users ([draft](privacy-policy.de.md)) | legal |
+| ⬜ | Data processing agreement (Art. 28 GDPR) with the provider of the rented server behind `api.progeo.com` | admin |
 | ⬜ | Tester list (email addresses of their Google accounts) | team |
 
 ## Steps
