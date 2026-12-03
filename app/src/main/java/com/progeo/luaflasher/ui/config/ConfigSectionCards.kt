@@ -70,6 +70,7 @@ import com.progeo.luaflasher.core.config.LuaJson
 import com.progeo.luaflasher.core.config.LuaValue
 import com.progeo.luaflasher.core.config.Severity
 import com.progeo.luaflasher.router.RouterWifi
+import com.progeo.luaflasher.ui.routers.RouterPickerDialog
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -233,8 +234,9 @@ fun ConfigSectionCards(
     }
 
     if (pickRouter) {
-        RouterWifiDialog(
+        RouterPickerDialog(
             routers = routerWifis,
+            currentSsid = ((config[RouterWifi.SECTION] as? JsonObject)?.get("ssid") as? JsonPrimitive)?.content,
             onDismiss = { pickRouter = false },
             onPick = { wifi ->
                 pickRouter = false
@@ -303,35 +305,6 @@ private fun SectionCard(
             }
         }
     }
-}
-
-/** The routers on the phone with their Wi-Fi; one tap puts name and password into the wifi section. */
-@Composable
-private fun RouterWifiDialog(routers: List<RouterWifi>, onDismiss: () -> Unit, onPick: (RouterWifi) -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Wi-Fi from which router?") },
-        text = {
-            LazyColumn {
-                items(routers, key = { it.serial }) { r ->
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { onPick(r) }
-                            .padding(vertical = 10.dp),
-                    ) {
-                        Text(r.ssid, style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            r.label + (if (r.factory) " · factory Wi-Fi" else "") + (if (r.key == null) " · open" else ""),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
 }
 
 /** A minimal dialog with the inputs of one section; empty inputs leave the value out. */

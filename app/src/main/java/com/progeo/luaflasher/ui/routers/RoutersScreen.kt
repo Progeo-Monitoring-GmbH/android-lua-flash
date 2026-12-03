@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Router
 import androidx.compose.material3.AlertDialog
@@ -23,6 +24,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -47,6 +49,7 @@ import com.progeo.core.ui.theme.StatusColors
 import com.progeo.luaflasher.graph
 import com.progeo.luaflasher.router.Phase
 import com.progeo.luaflasher.router.RouterRecord
+import com.progeo.luaflasher.router.RouterWifi
 import com.progeo.luaflasher.ui.SwipeToDelete
 import com.progeo.luaflasher.router.Via
 import com.progeo.luaflasher.router.firmwareShort
@@ -67,6 +70,10 @@ fun RoutersScreen(onOpen: () -> Unit) {
     var typing by remember { mutableStateOf(false) }
     var scanError by remember { mutableStateOf<String?>(null) }
     var confirmForget by remember { mutableStateOf<RouterRecord?>(null) }
+    val loadError by graph.routerStore.loadError.collectAsState()
+    val profiles by graph.profiles.profiles.collectAsState()
+    var linkWifi by remember { mutableStateOf<RouterWifi?>(null) }
+    val link = rememberWifiLinker()
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -74,6 +81,7 @@ fun RoutersScreen(onOpen: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { Text("Routers", style = MaterialTheme.typography.headlineMedium) }
+        loadError?.let { item { MessageCard(it) } }
         item {
             Text(
                 "Teltonika RUT241, RUT986 and RUT901. Scan the code on the device label: the phone joins the router's Wi-Fi " +
@@ -166,8 +174,18 @@ fun RoutersScreen(onOpen: () -> Unit) {
                         onOpen()
                     },
             ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                val wifi = RouterWifi.of(r)
+                Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("${r.model ?: "Router"} · ${r.serial}", style = MaterialTheme.typography.titleMedium)
+                    if (wifi != null) {
+                        val using = profiles.filter { wifi.usedBy(it.config) }.map { it.name }
+                        Text(
+                            if (using.isEmpty()) "no profile uses its Wi-Fi" else "profile ${using.joinToString()}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (using.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                        )
+                    }
                     val line = listOfNotNull(
                         r.firmware.firmwareShort()?.let { "firmware $it" },
                         r.templateId?.let { "config $it v${r.templateVersion}" },
@@ -183,9 +201,17 @@ fun RoutersScreen(onOpen: () -> Unit) {
                         Text("not on the server yet", style = MaterialTheme.typography.labelMedium, color = StatusColors.warn)
                     }
                 }
+                if (wifi != null) {
+                    IconButton(onClick = { linkWifi = wifi }) { Icon(Icons.Default.Link, contentDescription = "Use this Wi-Fi in a profile") }
+                }
+                }
             }
             }
         }
+    }
+
+    linkWifi?.let { wifi ->
+        ProfilePickerDialog(wifi = wifi, onDismiss = { linkWifi = null }, onPick = { link(it.id, wifi) })
     }
 
     confirmForget?.let { r ->

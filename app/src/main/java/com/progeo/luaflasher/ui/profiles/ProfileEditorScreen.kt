@@ -71,6 +71,7 @@ import com.progeo.luaflasher.core.config.DeviceConfigBuilder
 import com.progeo.luaflasher.core.config.LuaJson
 import com.progeo.luaflasher.core.config.Severity
 import com.progeo.luaflasher.data.Profile
+import com.progeo.luaflasher.data.StoreUnreadableException
 import com.progeo.luaflasher.ui.config.ConfigSectionCards
 import com.progeo.luaflasher.ui.config.sectionsOf
 import com.progeo.luaflasher.graph
@@ -170,7 +171,13 @@ class ProfileEditorViewModel : ViewModel() {
         scanning = false
         try {
             val m5 = M5Config.parseValid(text)
-            viewModelScope.launch { onSaved(graph.m5Profiles.saveConfig(m5, M5Source.QR).id) }
+            viewModelScope.launch {
+                try {
+                    onSaved(graph.m5Profiles.saveConfig(m5, M5Source.QR).id)
+                } catch (e: StoreUnreadableException) {
+                    scanResult = (e.message ?: "The M5 profiles could not be read.") to true
+                }
+            }
         } catch (e: FlasherException) {
             scanResult = "This is an M5Stack config, but it cannot be used: ${e.userMessage}" to true
         }
@@ -229,6 +236,7 @@ fun ProfileEditorScreen(id: String?, onDone: () -> Unit, onFlash: (String) -> Un
 
     val built = template?.let { runCatching { DeviceConfigBuilder.build(it, vm.config) }.getOrNull() }
     val issues = if (template != null && built != null) ConfigValidator.validate(template, built) else emptyList()
+    var saveError by remember { mutableStateOf<String?>(null) }
     val canSave = vm.loaded && !vm.saving && (!isNew || vm.hasScan) && vm.jsonError == null &&
         issues.none { it.severity == Severity.ERROR && it.path != DeviceConfigBuilder.DEVICE_HASH }
 
@@ -239,7 +247,10 @@ fun ProfileEditorScreen(id: String?, onDone: () -> Unit, onFlash: (String) -> Un
             try {
                 val p = vm.profile()
                 graph.profiles.save(p)
+                saveError = null
                 then(p)
+            } catch (e: StoreUnreadableException) {
+                saveError = e.message
             } finally {
                 vm.saving = false
             }
@@ -282,6 +293,7 @@ fun ProfileEditorScreen(id: String?, onDone: () -> Unit, onFlash: (String) -> Un
                 when (tab) {
                     0 -> {
                         if (isNew) vm.scanResult?.let { (text, error) -> MessageCard(text, error) }
+                        saveError?.let { MessageCard(it) }
                         vm.jsonError?.let { MessageCard("JSON tab: $it. These values are its last valid state.") }
                         OutlinedTextField(
                             value = vm.name,

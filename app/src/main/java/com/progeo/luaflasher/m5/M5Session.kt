@@ -158,8 +158,10 @@ class M5Session(
                     runCatching { M5Config.parse(text) }.getOrNull()
                         ?.takeIf { it.deviceHash != null && it.deviceHash != profile.deviceHash && profiles.profiles.value.none { p -> p.name == it.deviceHash } }
                         ?.let { old ->
-                            val saved = profiles.saveConfig(old, M5Source.DEVICE)
-                            log("Previous config.py kept as profile ${saved.name}")
+                            // The M5 is written already: a profile that cannot be stored must not fail the run.
+                            runCatching { profiles.saveConfig(old, M5Source.DEVICE) }
+                                .onSuccess { log("Previous config.py kept as profile ${it.name}") }
+                                .onFailure { log("Previous config.py (${old.deviceHash}) could NOT be kept: ${it.message}") }
                         }
                 }
             }

@@ -248,8 +248,11 @@ fun M5ProfileScreen(id: String, onBack: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
-                    scope.launch { graph.m5Profiles.delete(profile.id) }
-                    onBack()
+                    scope.launch {
+                        // Unreadable store: nothing is deleted; the profiles list shows why.
+                        runCatching { graph.m5Profiles.delete(profile.id) }
+                        onBack()
+                    }
                 }) { Text("Delete") }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
