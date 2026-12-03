@@ -3,6 +3,7 @@ package com.progeo.luaflasher.router
 import android.content.Context
 import android.os.Build
 import com.progeo.core.UserFacingException
+import com.progeo.lang.tr
 import com.progeo.core.security.SecretCipher
 import com.progeo.luaflasher.core.FlasherException
 import com.progeo.luaflasher.core.config.LuaJson
@@ -59,13 +60,16 @@ enum class Via { WIFI, CABLE }
 enum class Phase { IDLE, CONNECTING, CONNECTED, FAILED }
 
 /** The setup checklist (DRAFT.md section 3), in order. */
-enum class SetupStep(val title: String) {
-    BACKUP("Backup"),
-    FIRMWARE("Firmware"),
-    WIFI("Wi-Fi name and password"),
-    PASSWORD("Own password"),
-    MOBILE("Mobile check"),
-    REPORT("Report"),
+enum class SetupStep(private val en: String, private val de: String) {
+    BACKUP("Backup", "Sicherung"),
+    FIRMWARE("Firmware", "Firmware"),
+    WIFI("Wi-Fi name and password", "WLAN-Name und Passwort"),
+    PASSWORD("Own password", "Eigenes Passwort"),
+    MOBILE("Mobile check", "Mobilfunk-Check"),
+    REPORT("Report", "Bericht"),
+    ;
+
+    val title: String get() = tr(en, de)
 }
 
 data class StepLog(val text: String, val ok: Boolean? = null, val detail: String? = null)
@@ -124,9 +128,13 @@ class RouterController(
 
     val isOpen: Boolean get() = _state.value.phase != Phase.IDLE
 
-    private val serial: String get() = _state.value.serial ?: throw RouterException("No router open.")
-    private val record: RouterRecord get() = store.get(serial) ?: throw RouterException("The router's record is missing.")
-    private val routerApi: RouterApi get() = api ?: throw RouterException("Not connected to the router.")
+    private val serial: String
+        get() = _state.value.serial ?: throw RouterException(tr("No router open.", "Kein Router geöffnet."))
+    private val record: RouterRecord
+        get() = store.get(serial)
+            ?: throw RouterException(tr("The router's record is missing.", "Der Datensatz des Routers fehlt."))
+    private val routerApi: RouterApi
+        get() = api ?: throw RouterException(tr("Not connected to the router.", "Nicht mit dem Router verbunden."))
 
     // --- session ---
 
@@ -142,26 +150,35 @@ class RouterController(
     private fun start(initial: RouterUi) {
         if (isBusy && _state.value.phase != Phase.IDLE) {
             // Never cut off a running operation; the screen shows the open session instead.
-            _state.update { it.copy(message = "Finish or wait for the open router (${it.serial}) first.") }
+            _state.update {
+                it.copy(
+                    message = tr(
+                        "Finish or wait for the open router (${it.serial}) first.",
+                        "Schließ erst den offenen Router (${it.serial}) ab oder warte auf ihn.",
+                    ),
+                )
+            }
             return
         }
         stopJobs()
         api = null
         _state.value = initial.copy(phase = Phase.CONNECTING)
         RouterService.start(context)
-        launchOp("Connecting") { connect(manual = null) }
+        launchOp(connecting) { connect(manual = null) }
     }
 
     fun retry(via: Via = _state.value.via) {
         _state.update { it.copy(via = via, phase = Phase.CONNECTING, needsPassword = false) }
-        launchOp("Connecting") { connect(manual = null) }
+        launchOp(connecting) { connect(manual = null) }
     }
 
     /** Tries a typed password (when none of the stored ones works). */
     fun submitPassword(password: String) {
         _state.update { it.copy(phase = Phase.CONNECTING, needsPassword = false) }
-        launchOp("Connecting") { connect(manual = password) }
+        launchOp(connecting) { connect(manual = password) }
     }
+
+    private val connecting: String get() = tr("Connecting", "Verbinde")
 
     fun close() {
         stopJobs()
@@ -203,23 +220,34 @@ class RouterController(
         val label = _state.value.label
         val serial = serial
 
-        step("Looking up router $serial") {
+        step(tr("Looking up router $serial", "Suche Router $serial")) {
             val known = sync.lookup(serial)
             when {
                 known == null && label?.hasAccess == true -> {
                     store.update(serial, OutboxOp.SaveRecord(serial), OutboxOp.SaveCredentials(serial)) { newRecord(label) }
-                    "New router: using the factory login from its label."
+                    tr(
+                        "New router: using the factory login from its label.",
+                        "Neuer Router: nutze die Werks-Anmeldung von seinem Etikett.",
+                    )
                 }
                 known == null -> throw RouterException(
-                    "This router is not known yet. Scan the code on the device label (not the box) to set it up.",
+                    tr(
+                        "This router is not known yet. Scan the code on the device label (not the box) to set it up.",
+                        "Dieser Router ist noch nicht bekannt. Scann den Code auf dem Geräte-Etikett (nicht auf der " +
+                            "Verpackung), um ihn einzurichten.",
+                    ),
                 )
                 label?.login != null && known.factoryPassword == null -> {
                     store.update(serial, OutboxOp.SaveCredentials(serial)) {
                         it!!.copy(factoryPassword = label.login!!.password, factoryAccess = it.factoryAccess ?: label.access())
                     }
-                    "Known router."
+                    tr("Known router.", "Bekannter Router.")
                 }
-                else -> if (store.hasPending(serial)) "Known router (changes not on the server yet)." else "Known router."
+                else -> if (store.hasPending(serial)) {
+                    tr("Known router (changes not on the server yet).", "Bekannter Router (Änderungen noch nicht auf dem Server).")
+                } else {
+                    tr("Known router.", "Bekannter Router.")
+                }
             }
         }
 
@@ -228,7 +256,15 @@ class RouterController(
         loadStatus()
         val r = record
         if (r.onFactoryPassword) {
-            _state.update { it.copy(message = "The router still uses its factory password. Set its own password (setup step \"Own password\").") }
+            _state.update {
+                it.copy(
+                    message = tr(
+                        "The router still uses its factory password. Set its own password (setup step \"Own password\").",
+                        "Der Router nutzt noch sein Werkspasswort. Setz ein eigenes Passwort (Einrichtungsschritt " +
+                            "\"Eigenes Passwort\").",
+                    ),
+                )
+            }
         }
         if (r.password != null && !r.onFactoryPassword) markDone(SetupStep.PASSWORD)
     }
@@ -239,14 +275,19 @@ class RouterController(
         val via = _state.value.via
         var rec = record
 
-        val (link, usedAccess) = step(if (via == Via.CABLE) "Using the network cable" else "Joining the router's Wi-Fi") {
+        val joining = if (via == Via.CABLE) {
+            tr("Using the network cable", "Nutze das Netzwerkkabel")
+        } else {
+            tr("Joining the router's Wi-Fi", "Verbinde mit dem WLAN des Routers")
+        }
+        val (link, usedAccess) = step(joining) {
             joinNetwork(rec, label, via)
         }
         val host = link.gateway ?: usedAccess?.lanIp ?: rec.access?.lanIp ?: DEFAULT_ROUTER_IP
 
         var trust = PinningTrustManager(rec.certFingerprint)
         var client = RutosClient("https://$host/", RouterNetwork.httpClient(http, link, trust))
-        val candidate = step("Logging in at $host") {
+        val candidate = step(tr("Logging in at $host", "Anmeldung bei $host")) {
             try {
                 login(client, rec, manual, factoryOnly = false)
             } catch (e: CertificateChangedException) {
@@ -256,18 +297,31 @@ class RouterController(
                 trust = PinningTrustManager(null)
                 client = RutosClient("https://$host/", RouterNetwork.httpClient(http, link, trust))
                 login(client, rec, manual = null, factoryOnly = true).also {
-                    note("The certificate changed (router reset?). Trusted again after the factory login.")
+                    note(
+                        tr(
+                            "The certificate changed (router reset?). Trusted again after the factory login.",
+                            "Das Zertifikat hat sich geändert (Router zurückgesetzt?). Nach der Werks-Anmeldung wieder " +
+                                "vertraut.",
+                        ),
+                    )
                 }
             }
         }
         val api = RouterApi(client)
 
-        val device = step("Checking the router's identity") {
+        val device = step(tr("Checking the router's identity", "Prüfe die Identität des Routers")) {
             val device = api.device()
             when (val id = Identity.check(serial, rec.mac ?: label?.mac, device)) {
                 is Identity.Result.Mismatch -> {
                     runCatching { client.logout() }
-                    throw RouterException("This is not the scanned router (expected ${id.expected}, found ${id.found}). Check which Wi-Fi the phone joined.")
+                    throw RouterException(
+                        tr(
+                            "This is not the scanned router (expected ${id.expected}, found ${id.found}). " +
+                                "Check which Wi-Fi the phone joined.",
+                            "Das ist nicht der gescannte Router (erwartet ${id.expected}, gefunden ${id.found}). " +
+                                "Prüf, mit welchem WLAN das Handy verbunden ist.",
+                        ),
+                    )
                 }
                 is Identity.Result.Unknown -> note(id.reason)
                 Identity.Result.Match -> Unit
@@ -298,7 +352,7 @@ class RouterController(
             r
         }
         if (candidate.kind == LoginCandidate.Kind.FACTORY && rec.password == null && store.get(serial)?.factoryPassword != null) {
-            note("Logged in with the factory password.")
+            note(tr("Logged in with the factory password.", "Mit dem Werkspasswort angemeldet."))
         }
         this.api = api
         _state.update { it.copy(loginKind = candidate.kind, device = device) }
@@ -310,7 +364,14 @@ class RouterController(
         val options = listOfNotNull(rec.pendingAccess, rec.access, rec.factoryAccess, label?.access())
             .filter { !it.ssid.isNullOrBlank() }
             .distinctBy { it.ssid to it.wifiKey }
-        if (options.isEmpty()) throw RouterException("The router's Wi-Fi is not known. Scan its device label, or connect a network cable.")
+        if (options.isEmpty()) {
+            throw RouterException(
+                tr(
+                    "The router's Wi-Fi is not known. Scan its device label, or connect a network cable.",
+                    "Das WLAN des Routers ist nicht bekannt. Scann sein Geräte-Etikett oder schließ ein Netzwerkkabel an.",
+                ),
+            )
+        }
         var last: Exception? = null
         for (option in options) {
             try {
@@ -337,8 +398,18 @@ class RouterController(
         }
         _state.update { it.copy(needsPassword = true) }
         throw RouterException(
-            if (candidates.isEmpty()) "No password is known for this router. Enter it, or scan its device label."
-            else "None of the known passwords works. Enter the current password, or reset the router and scan its label.",
+            if (candidates.isEmpty()) {
+                tr(
+                    "No password is known for this router. Enter it, or scan its device label.",
+                    "Für diesen Router ist kein Passwort bekannt. Gib es ein oder scann sein Geräte-Etikett.",
+                )
+            } else {
+                tr(
+                    "None of the known passwords works. Enter the current password, or reset the router and scan its label.",
+                    "Keines der bekannten Passwörter funktioniert. Gib das aktuelle Passwort ein oder setz den Router " +
+                        "zurück und scann sein Etikett.",
+                )
+            },
         )
     }
 
@@ -366,12 +437,18 @@ class RouterController(
             delay(15_000)
         }
         _state.update { it.copy(phase = Phase.FAILED) }
-        throw RouterException("The router did not come back. Check its lights, then use Retry.", last?.message)
+        throw RouterException(
+            tr(
+                "The router did not come back. Check its lights, then use Retry.",
+                "Der Router ist nicht zurückgekommen. Prüf seine LEDs und versuch es dann erneut.",
+            ),
+            last?.message,
+        )
     }
 
     // --- status ---
 
-    fun refresh() = launchOp("Reading status") { loadStatus() }
+    fun refresh() = launchOp(tr("Reading status", "Lese Status")) { loadStatus() }
 
     private suspend fun loadStatus() {
         val api = routerApi
@@ -382,9 +459,9 @@ class RouterController(
             errors += "$what: ${e.userMessage}"
             null
         }
-        val device = part("Device") { api.device() }
-        val modems = part("Mobile") { api.modems() }
-        val interfaces = part("Interfaces") { api.interfaces() }
+        val device = part(tr("Device", "Gerät")) { api.device() }
+        val modems = part(tr("Mobile", "Mobilfunk")) { api.modems() }
+        val interfaces = part(tr("Interfaces", "Schnittstellen")) { api.interfaces() }
         val leases = part("DHCP") { api.dhcpLeases() }
         _state.update { s ->
             s.copy(
@@ -418,9 +495,17 @@ class RouterController(
 
     // --- setup steps ---
 
-    fun backup() = launchOp("Saving a backup") {
+    fun backup() = launchOp(tr("Saving a backup", "Speichere eine Sicherung")) {
         val file = doBackup()
-        _state.update { it.copy(message = "Backup saved (${file.length() / 1024} KB). It goes to the server when online.") }
+        val kb = file.length() / 1024
+        _state.update {
+            it.copy(
+                message = tr(
+                    "Backup saved ($kb KB). It goes to the server when online.",
+                    "Sicherung gespeichert ($kb KB). Sie geht an den Server, sobald du online bist.",
+                ),
+            )
+        }
     }
 
     private suspend fun doBackup(): File {
@@ -435,36 +520,61 @@ class RouterController(
         return file
     }
 
-    fun checkFirmware() = launchOp("Checking firmware") {
+    fun checkFirmware() = launchOp(tr("Checking firmware", "Prüfe Firmware")) {
         val base = settings.current().baseUrl
         val channel = runCatching { firmware.sync(base) }.getOrNull() ?: firmware.channel.value
-            ?: throw RouterException("No router firmware list on the phone. Sync once with internet.")
+            ?: throw RouterException(
+                tr(
+                    "No router firmware list on the phone. Sync once with internet.",
+                    "Keine Router-Firmware-Liste auf dem Handy. Synchronisiere einmal mit Internet.",
+                ),
+            )
         val device = _state.value.device ?: routerApi.device()
         val model = device.modelName ?: record.model
         // Without a model, the family of the running firmware (RUT2M, RUT9M) picks the image.
         val family = device.firmwareVersion?.family
         val image = when {
             model != null -> channel.approvedFor(model, device.productCode ?: record.productCode)
-                ?: throw RouterException("No firmware is approved for the $model yet.")
+                ?: throw RouterException(
+                    tr("No firmware is approved for the $model yet.", "Für den $model ist noch keine Firmware freigegeben."),
+                )
             family != null -> channel.approvedForFamily(family)
-                ?: throw RouterException("No firmware is approved for $family routers yet.")
-            else -> throw RouterException("The router reported neither its model nor its firmware version.")
+                ?: throw RouterException(
+                    tr(
+                        "No firmware is approved for $family routers yet.",
+                        "Für $family-Router ist noch keine Firmware freigegeben.",
+                    ),
+                )
+            else -> throw RouterException(
+                tr(
+                    "The router reported neither its model nor its firmware version.",
+                    "Der Router hat weder sein Modell noch seine Firmware-Version gemeldet.",
+                ),
+            )
         }
         val check = FirmwarePolicy.check(image, model, device.firmwareVersion)
         _state.update { it.copy(firmwareImage = image, firmwareCheck = check) }
         if (check == FirmwareCheck.AlreadyInstalled) markDone(SetupStep.FIRMWARE)
     }
 
-    fun installFirmware() = launchOp("Updating firmware") {
-        val image = _state.value.firmwareImage ?: throw RouterException("Check the firmware first.")
-        if (_state.value.firmwareCheck !is FirmwareCheck.Ok) throw RouterException("This firmware cannot be installed on this router.")
+    fun installFirmware() = launchOp(tr("Updating firmware", "Aktualisiere Firmware")) {
+        val image = _state.value.firmwareImage
+            ?: throw RouterException(tr("Check the firmware first.", "Prüf zuerst die Firmware."))
+        if (_state.value.firmwareCheck !is FirmwareCheck.Ok) {
+            throw RouterException(
+                tr(
+                    "This firmware cannot be installed on this router.",
+                    "Diese Firmware kann auf diesem Router nicht installiert werden.",
+                ),
+            )
+        }
         antenna(false)
-        busy("Downloading ${image.version}")
+        busy(tr("Downloading ${image.version}", "Lade ${image.version} herunter"))
         val file = firmware.download(settings.current().baseUrl, image) { done, total -> progress(done, total) }
         // No backup first: the routers are fresh, and the upgrade keeps the settings anyway.
-        busy("Uploading the firmware to the router")
+        busy(tr("Uploading the firmware to the router", "Lade die Firmware auf den Router hoch"))
         val uploaded = routerApi.uploadFirmware(file) { sent, total -> progress(sent, total) }
-        busy("The router checks the firmware")
+        busy(tr("The router checks the firmware", "Der Router prüft die Firmware"))
         _state.update { it.copy(progress = null) }
         val verified = try {
             routerApi.verifyFirmware()
@@ -474,26 +584,54 @@ class RouterController(
         }
         val problem = verified.problem
             ?: (verified.sha256 ?: uploaded.sha256)?.takeIf { !it.equals(image.sha256, ignoreCase = true) }
-                ?.let { "The file on the router differs from the downloaded one. Try again." }
+                ?.let {
+                    tr(
+                        "The file on the router differs from the downloaded one. Try again.",
+                        "Die Datei auf dem Router weicht von der heruntergeladenen ab. Versuch es erneut.",
+                    )
+                }
         if (problem != null) {
             runCatching { routerApi.deleteUploadedFirmware() }
             throw RouterException(problem)
         }
-        busy("Starting the installation")
+        busy(tr("Starting the installation", "Starte die Installation"))
         try {
             routerApi.upgradeFirmware(keepSettings = true)
         } catch (e: RouterUnreachableException) {
             // The router may drop the connection as soon as it starts installing.
         }
-        busy("The router installs the firmware and restarts. This takes several minutes. Do not unplug it.")
+        busy(
+            tr(
+                "The router installs the firmware and restarts. This takes several minutes. Do not unplug it.",
+                "Der Router installiert die Firmware und startet neu. Das dauert einige Minuten. Zieh nicht den Stecker.",
+            ),
+        )
         _state.update { it.copy(progress = null) }
         reconnect(maxWaitMs = 12 * 60_000L, firstDelayMs = 90_000)
         val now = _state.value.device?.firmwareVersion
         val target = image.parsedVersion
         if (now == null || target == null || now.compareTo(target) != 0) {
-            throw RouterException("The router reports ${now?.short ?: "an unknown version"} instead of ${target?.short ?: image.version}.")
+            val wanted = target?.short ?: image.version
+            throw RouterException(
+                if (now == null) {
+                    tr(
+                        "The router reports an unknown version instead of $wanted.",
+                        "Der Router meldet eine unbekannte Version statt $wanted.",
+                    )
+                } else {
+                    tr(
+                        "The router reports ${now.short} instead of $wanted.",
+                        "Der Router meldet ${now.short} statt $wanted.",
+                    )
+                },
+            )
         }
-        _state.update { it.copy(firmwareCheck = FirmwareCheck.AlreadyInstalled, message = "Firmware ${now.short} installed.") }
+        _state.update {
+            it.copy(
+                firmwareCheck = FirmwareCheck.AlreadyInstalled,
+                message = tr("Firmware ${now.short} installed.", "Firmware ${now.short} installiert."),
+            )
+        }
         markDone(SetupStep.FIRMWARE)
     }
 
@@ -502,7 +640,7 @@ class RouterController(
      * them, so a crash cannot lose the way back in; confirmed after reading them back from the
      * router. Over Wi-Fi the connection drops and the app reconnects with the new values.
      */
-    fun setWifi(newSsid: String, newKey: String) = launchOp("Setting the Wi-Fi") {
+    fun setWifi(newSsid: String, newKey: String) = launchOp(tr("Setting the Wi-Fi", "Setze das WLAN")) {
         WifiRules.problem(newSsid, newKey)?.let { throw RouterException(it) }
         antenna(false)
         val lanIp = (record.access ?: record.factoryAccess)?.lanIp
@@ -519,12 +657,18 @@ class RouterController(
             throw e
         }
         if (_state.value.via == Via.WIFI) {
-            busy("Reconnecting with the new Wi-Fi \"$newSsid\"")
+            busy(tr("Reconnecting with the new Wi-Fi \"$newSsid\"", "Verbinde neu mit dem neuen WLAN \"$newSsid\""))
             reconnect(maxWaitMs = 3 * 60_000L, firstDelayMs = 8_000)
         }
         val kept = routerApi.wifiInterfaces().filter { it.isAccessPoint && it.ssid != newSsid }
         if (kept.isNotEmpty()) {
-            throw RouterException("The router kept the Wi-Fi name \"${kept.first().ssid}\". Try again.")
+            val old = kept.first().ssid
+            throw RouterException(
+                tr(
+                    "The router kept the Wi-Fi name \"$old\". Try again.",
+                    "Der Router hat den WLAN-Namen \"$old\" behalten. Versuch es erneut.",
+                ),
+            )
         }
         store.update(serial, OutboxOp.SaveRecord(serial), OutboxOp.SaveCredentials(serial)) {
             it!!.copy(access = wanted, pendingAccess = null)
@@ -533,8 +677,15 @@ class RouterController(
         markDone(SetupStep.WIFI)
         _state.update {
             it.copy(
-                message = "Wi-Fi \"$newSsid\" set. " +
-                    if (onServer) "Name and password are stored on the server." else "Name and password go to the server when the phone is online.",
+                message = tr("Wi-Fi \"$newSsid\" set. ", "WLAN \"$newSsid\" gesetzt. ") +
+                    if (onServer) {
+                        tr("Name and password are stored on the server.", "Name und Passwort sind auf dem Server gespeichert.")
+                    } else {
+                        tr(
+                            "Name and password go to the server when the phone is online.",
+                            "Name und Passwort gehen an den Server, sobald das Handy online ist.",
+                        )
+                    },
             )
         }
     }
@@ -543,7 +694,7 @@ class RouterController(
      * Two-phase password change: the new password is stored (phone, then server) as pending
      * before the router gets it, and only marked confirmed after a login with it.
      */
-    fun rotatePassword() = launchOp("Setting a new password") {
+    fun rotatePassword() = launchOp(tr("Setting a new password", "Setze ein neues Passwort")) {
         val rec = record
         val new = Passwords.generate()
         store.update(serial, OutboxOp.SaveCredentials(serial)) { it!!.copy(pendingPassword = new) }
@@ -556,19 +707,26 @@ class RouterController(
         markDone(SetupStep.PASSWORD)
         _state.update {
             it.copy(
-                message = if (onServer) "New password set and stored on the server."
-                else "New password set and stored on the phone. It goes to the server when the phone is online.",
+                message = if (onServer) {
+                    tr("New password set and stored on the server.", "Neues Passwort gesetzt und auf dem Server gespeichert.")
+                } else {
+                    tr(
+                        "New password set and stored on the phone. It goes to the server when the phone is online.",
+                        "Neues Passwort gesetzt und auf dem Handy gespeichert. Es geht an den Server, sobald das Handy " +
+                            "online ist.",
+                    )
+                },
             )
         }
     }
 
-    fun mobileCheck() = launchOp("Checking the mobile connection") {
+    fun mobileCheck() = launchOp(tr("Checking the mobile connection", "Prüfe die Mobilfunkverbindung")) {
         loadStatus()
         val checks = MobileChecks.of(_state.value.modems, _state.value.interfaces)
         if (checks.all { it.ok == true }) markDone(SetupStep.MOBILE)
     }
 
-    fun sendReport(note: String) = launchOp("Sending the report") {
+    fun sendReport(note: String) = launchOp(tr("Sending the report", "Sende den Bericht")) {
         loadStatus()
         val s = _state.value
         val rec = record
@@ -608,44 +766,63 @@ class RouterController(
         store.enqueue(OutboxOp.Report(serial, report))
         val sent = sync.flush()
         markDone(SetupStep.REPORT)
-        _state.update { it.copy(message = if (sent) "Report sent." else "Report saved. It goes to the server when the phone is online.") }
+        _state.update {
+            it.copy(
+                message = if (sent) {
+                    tr("Report sent.", "Bericht gesendet.")
+                } else {
+                    tr(
+                        "Report saved. It goes to the server when the phone is online.",
+                        "Bericht gespeichert. Er geht an den Server, sobald das Handy online ist.",
+                    )
+                },
+            )
+        }
     }
 
-    fun reboot() = launchOp("Restarting the router") {
+    fun reboot() = launchOp(tr("Restarting the router", "Starte den Router neu")) {
         antenna(false)
         try {
             routerApi.reboot()
         } catch (e: RouterUnreachableException) {
             // may drop the connection right away
         }
-        busy("Waiting for the router to restart")
+        busy(tr("Waiting for the router to restart", "Warte auf den Neustart des Routers"))
         reconnect(maxWaitMs = 5 * 60_000L, firstDelayMs = 45_000)
-        _state.update { it.copy(message = "The router is back.") }
+        _state.update { it.copy(message = tr("The router is back.", "Der Router ist wieder da.")) }
     }
 
     /** Writes the router's Wi-Fi into a microBOX profile (`wifi.ssid`, `wifi.pwd`). */
-    fun copyWifiToProfile(profileId: String) = launchOp("Updating the microBOX profile") {
-        val wifi = RouterWifi.of(record) ?: throw RouterException("The router's Wi-Fi is not known.")
+    fun copyWifiToProfile(profileId: String) = launchOp(tr("Updating the microBOX profile", "Aktualisiere das microBOX-Profil")) {
+        val wifi = RouterWifi.of(record)
+            ?: throw RouterException(tr("The router's Wi-Fi is not known.", "Das WLAN des Routers ist nicht bekannt."))
         val profile = RouterWifi.link(profiles, profileId, wifi)
-        _state.update { it.copy(message = "Profile ${profile.name} now uses the Wi-Fi \"${wifi.ssid}\".") }
+        _state.update {
+            it.copy(
+                message = tr(
+                    "Profile ${profile.name} now uses the Wi-Fi \"${wifi.ssid}\".",
+                    "Profil ${profile.name} nutzt jetzt das WLAN \"${wifi.ssid}\".",
+                ),
+            )
+        }
     }
 
     /**
      * Before driving to a site: send the outbox, refresh every router on the phone, fetch the
      * firmware list and the approved images for these models, and cache the configurations.
      */
-    fun prepareOffline() = launchOp("Syncing routers") {
+    fun prepareOffline() = launchOp(tr("Syncing routers", "Synchronisiere Router")) {
         sync.flush()
         val refreshed = sync.refreshAll()
         val base = settings.current().baseUrl
-        busy("Fetching the firmware list")
+        busy(tr("Fetching the firmware list", "Hole die Firmware-Liste"))
         var images = 0
         firmware.sync(base)?.let { channel ->
             store.routers.value
                 .mapNotNull { r -> r.model?.let { channel.approvedFor(it, r.productCode) } }
                 .distinctBy { it.id }
                 .forEach { image ->
-                    busy("Downloading ${image.version}")
+                    busy(tr("Downloading ${image.version}", "Lade ${image.version} herunter"))
                     firmware.download(base, image) { done, total -> progress(done, total) }
                     images++
                 }
@@ -654,8 +831,14 @@ class RouterController(
         val waiting = store.outbox.value.size
         _state.update {
             it.copy(
-                message = "$refreshed routers updated, $images firmware images on the phone" +
-                    if (waiting > 0) ", $waiting changes wait for the server." else ".",
+                message = tr(
+                    "$refreshed routers updated, $images firmware images on the phone",
+                    "$refreshed Router aktualisiert, $images Firmware-Images auf dem Handy",
+                ) + if (waiting > 0) {
+                    tr(", $waiting changes wait for the server.", ", $waiting Änderungen warten auf den Server.")
+                } else {
+                    "."
+                },
             )
         }
     }
@@ -742,7 +925,7 @@ data class CheckItem(val title: String, val ok: Boolean?, val detail: String?)
 object MobileChecks {
     fun of(modems: List<ModemStatus>, interfaces: List<InterfaceStatus>): List<CheckItem> {
         val m = modems.firstOrNull { it.simState != null || it.operator != null } ?: modems.firstOrNull()
-            ?: return listOf(CheckItem("Modem", false, "The router reports no modem."))
+            ?: return listOf(CheckItem("Modem", false, tr("The router reports no modem.", "Der Router meldet kein Modem.")))
         val sim = m.simState
         val simOk = sim?.let { s -> !s.contains("not", true) && !s.contains("absent", true) && !s.contains("error", true) }
         val pin = m.pinState
@@ -767,11 +950,19 @@ object MobileChecks {
         val mobile = interfaces.filter { i -> i.name.startsWith("mob", true) || i.protocol?.contains("wwan", true) == true || i.protocol == "qmi" || i.protocol == "ncm" }
         val dataOk = if (mobile.isEmpty()) null else mobile.any { it.up == true && it.ipv4 != null }
         return listOf(
-            CheckItem("SIM card", simOk, sim),
+            CheckItem(tr("SIM card", "SIM-Karte"), simOk, sim),
             CheckItem("SIM PIN", pinOk, pin),
-            CheckItem("Registered in the network", registered, listOfNotNull(m.operator, m.technology, m.band).joinToString(" · ").ifEmpty { m.registration }),
+            CheckItem(
+                tr("Registered in the network", "Im Netz angemeldet"),
+                registered,
+                listOfNotNull(m.operator, m.technology, m.band).joinToString(" · ").ifEmpty { m.registration },
+            ),
             CheckItem("Signal", signalOk, m.signal.quality.label + (m.signal.rsrp?.let { " · RSRP $it dBm" } ?: "")),
-            CheckItem("Mobile data", dataOk, mobile.firstOrNull { it.ipv4 != null }?.ipv4 ?: mobile.firstOrNull()?.name),
+            CheckItem(
+                tr("Mobile data", "Mobile Daten"),
+                dataOk,
+                mobile.firstOrNull { it.ipv4 != null }?.ipv4 ?: mobile.firstOrNull()?.name,
+            ),
         )
     }
 }

@@ -1,5 +1,6 @@
 package com.progeo.luaflasher.core.micropython
 
+import com.progeo.lang.tr
 import com.progeo.luaflasher.core.FlasherException
 import com.progeo.luaflasher.core.io.sha256Hex
 import com.progeo.luaflasher.core.m5.pyString
@@ -7,7 +8,11 @@ import java.io.ByteArrayOutputStream
 import java.util.Base64
 
 class FileTransferException(path: String, detail: String) : FlasherException(
-    "Copying $path to the M5 failed. Retry; the update can be repeated safely.",
+    tr(
+        "Copying $path to the M5 failed. Retry; the update can be repeated safely.",
+        "Kopieren von $path auf den M5 fehlgeschlagen. Versuch es erneut; das Update kann gefahrlos wiederholt " +
+            "werden.",
+    ),
     "transfer of $path: $detail",
 )
 

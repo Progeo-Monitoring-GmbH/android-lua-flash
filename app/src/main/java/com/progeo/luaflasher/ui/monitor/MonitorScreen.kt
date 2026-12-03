@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.progeo.lang.tr
 import com.progeo.luaflasher.AppGraph
 import com.progeo.luaflasher.core.FlasherException
 import com.progeo.luaflasher.flash.FlashState
@@ -85,7 +86,7 @@ class MonitorViewModel : ViewModel() {
                             if (data.isNotEmpty()) append(String(data, Charsets.ISO_8859_1))
                         }
                     } catch (e: Exception) {
-                        error = "USB connection lost."
+                        error = tr("USB connection lost.", "USB-Verbindung verloren.")
                         disconnect()
                     }
                 }
@@ -185,25 +186,35 @@ fun MonitorScreen() {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("Serial monitor", style = MaterialTheme.typography.headlineMedium)
-        if (busy) MessageCard("A flash job holds the USB port. Finish or cancel it first.", error = false)
+        Text(tr("Serial monitor", "Serieller Monitor"), style = MaterialTheme.typography.headlineMedium)
+        if (busy) {
+            MessageCard(
+                tr(
+                    "A flash job holds the USB port. Finish or cancel it first.",
+                    "Ein Flashvorgang belegt den USB-Port. Beende oder brich ihn zuerst ab.",
+                ),
+                error = false,
+            )
+        }
         vm.error?.let { MessageCard(it) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (vm.connected) {
-                OutlinedButton(onClick = { vm.disconnect() }) { Text("Disconnect") }
+                OutlinedButton(onClick = { vm.disconnect() }) { Text(tr("Disconnect", "Trennen")) }
             } else {
-                Button(onClick = { vm.connect(graph) }, enabled = !busy) { Text("Connect") }
+                Button(onClick = { vm.connect(graph) }, enabled = !busy) { Text(tr("Connect", "Verbinden")) }
             }
             listOf(115200, 74880).forEach { b ->
                 FilterChip(selected = vm.baud == b, onClick = { vm.changeBaud(b) }, label = { Text("$b") })
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { vm.clear() }) { Text("Clear") }
-            TextButton(onClick = { shareText(context, "serial-log.txt", vm.fullText()) }, enabled = lines.isNotEmpty()) { Text("Save / share") }
-            TextButton(onClick = { vm.pulseReset() }, enabled = vm.connected) { Text("DTR/RTS reset") }
+            TextButton(onClick = { vm.clear() }) { Text(tr("Clear", "Leeren")) }
+            TextButton(onClick = { shareText(context, "serial-log.txt", vm.fullText()) }, enabled = lines.isNotEmpty()) {
+                Text(tr("Save / share", "Speichern / teilen"))
+            }
+            TextButton(onClick = { vm.pulseReset() }, enabled = vm.connected) { Text(tr("DTR/RTS reset", "DTR/RTS-Reset")) }
         }
-        vm.label?.takeIf { vm.connected }?.let { Text("Connected: $it @ ${vm.baud}", style = MaterialTheme.typography.bodySmall) }
+        vm.label?.takeIf { vm.connected }?.let { Text(tr("Connected", "Verbunden") + ": $it @ ${vm.baud}", style = MaterialTheme.typography.bodySmall) }
         Card(
             Modifier
                 .fillMaxWidth()
@@ -221,7 +232,7 @@ fun MonitorScreen() {
         OutlinedTextField(
             value = input,
             onValueChange = { input = it },
-            placeholder = { Text("Lua, e.g. print(node.heap())") },
+            placeholder = { Text(tr("Lua, e.g. print(node.heap())", "Lua, z. B. print(node.heap())")) },
             singleLine = true,
             enabled = vm.connected,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, autoCorrectEnabled = false),
@@ -233,7 +244,7 @@ fun MonitorScreen() {
                 IconButton(onClick = {
                     vm.send(input)
                     input = ""
-                }, enabled = vm.connected) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send") }
+                }, enabled = vm.connected) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = tr("Send", "Senden")) }
             },
             modifier = Modifier.fillMaxWidth(),
         )

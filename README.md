@@ -77,6 +77,11 @@ internal testing track: steps, store texts, the foreground service declaration a
   flash wizard, serial monitor, routers (Wi-Fi binding, session, setup steps, antenna mode), M5Stack (`m5/`).
 - `teltonika/`: plain Kotlin, no Android: router label codes, RutOS API client, certificate pinning,
   firmware checks, configuration templates. Tested against a simulated router (`FakeRutos`).
+- `lang/`: plain Kotlin, no Android: the app's two languages. `tr("English", "Deutsch")` picks German on a
+  German phone (or with German chosen under Settings > Apps > LUA Flasher > Language, Android 13+,
+  `res/xml/locales_config.xml`), else English; `trCount` for plurals. Every user-visible text, in `app/`,
+  `core/` and `teltonika/` alike, goes through it. The backend gets the same language as `Accept-Language`
+  and answers its `reason` texts in it. Unit tests run with the English locale.
 - `keys/`: public firmware signing keys.
 - `scripts/`: copies of the PC scripts from the LUA_WLAN repo, for reference only.
 

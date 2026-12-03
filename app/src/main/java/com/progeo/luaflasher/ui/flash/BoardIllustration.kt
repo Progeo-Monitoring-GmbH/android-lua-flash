@@ -1,5 +1,6 @@
 package com.progeo.luaflasher.ui.flash
 
+import com.progeo.lang.tr
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -90,7 +91,11 @@ fun BoardIllustration(jumperSet: Boolean, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
     val label = MaterialTheme.colorScheme.primary
     val font = MaterialTheme.typography.labelLarge.fontFamily
-    val description = if (jumperSet) "Controller with the boot jumper set; press RST" else "Controller with the boot jumper removed; press RST"
+    val description = if (jumperSet) {
+        tr("Controller with the boot jumper set; press RST", "Controller mit gesetztem Boot-Jumper; RST drücken")
+    } else {
+        tr("Controller with the boot jumper removed; press RST", "Controller mit entferntem Boot-Jumper; RST drücken")
+    }
 
     Canvas(
         modifier
@@ -227,10 +232,10 @@ private class Grid(val scope: DrawScope, val s: Float) {
             scope.drawLine(color, o(55f, y), o(to, y), strokeWidth = 0.8f * s, pathEffect = stroke(0.8f, dash).pathEffect)
         }
         text(measurer, font, "Jumper", 15f, 9f, color)
-        text(measurer, font, if (jumperSet) "ON" else "OFF", 24f, 7f, ActionText)
+        text(measurer, font, if (jumperSet) tr("ON", "AN") else tr("OFF", "AUS"), 24f, 7f, ActionText)
         text(measurer, font, "USB", 52f, 9f, color)
         text(measurer, font, "RST", 105f, 9f, color)
-        text(measurer, font, "press", 114f, 7f, ActionText)
+        text(measurer, font, tr("press", "drücken"), 114f, 7f, ActionText)
     }
 
     /** Right-aligned at x = 52, [baseline] and [size] in grid units. */

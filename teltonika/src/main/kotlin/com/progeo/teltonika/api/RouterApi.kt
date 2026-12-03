@@ -1,5 +1,6 @@
 package com.progeo.teltonika.api
 
+import com.progeo.lang.tr
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -50,9 +51,18 @@ data class UploadedFirmware(
     /** Why the router will not install it, or null. */
     val problem: String?
         get() = when {
-            valid == false -> "The router says the firmware file is not valid" + (messageCode?.let { " (code $it)" } ?: "") + "."
-            hardwareSupported == false -> "The router says this firmware does not support its hardware."
-            authorized == false -> "The router says this firmware is not signed by Teltonika."
+            valid == false -> {
+                val code = messageCode?.let { " (code $it)" } ?: ""
+                tr("The router says the firmware file is not valid$code.", "Laut Router ist die Firmware-Datei ungültig$code.")
+            }
+            hardwareSupported == false -> tr(
+                "The router says this firmware does not support its hardware.",
+                "Laut Router unterstützt diese Firmware seine Hardware nicht.",
+            )
+            authorized == false -> tr(
+                "The router says this firmware is not signed by Teltonika.",
+                "Laut Router ist diese Firmware nicht von Teltonika signiert.",
+            )
             else -> null
         }
 
@@ -72,11 +82,20 @@ data class UploadedFirmware(
 object WifiRules {
     /** Why [ssid] / [key] cannot be used, or null. */
     fun problem(ssid: String, key: String): String? = when {
-        ssid.isBlank() -> "Enter a Wi-Fi name."
-        ssid != ssid.trim() -> "The Wi-Fi name must not start or end with a space."
-        ssid.toByteArray().size > 32 -> "The Wi-Fi name is too long (at most 32 characters)."
-        key.length !in 8..63 -> "The Wi-Fi password needs 8 to 63 characters."
-        key.any { it.code !in 0x20..0x7E } -> "The Wi-Fi password may only use letters, digits and ordinary symbols (no umlauts)."
+        ssid.isBlank() -> tr("Enter a Wi-Fi name.", "Gib einen WLAN-Namen ein.")
+        ssid != ssid.trim() -> tr(
+            "The Wi-Fi name must not start or end with a space.",
+            "Der WLAN-Name darf nicht mit einem Leerzeichen beginnen oder enden.",
+        )
+        ssid.toByteArray().size > 32 -> tr(
+            "The Wi-Fi name is too long (at most 32 characters).",
+            "Der WLAN-Name ist zu lang (höchstens 32 Zeichen).",
+        )
+        key.length !in 8..63 -> tr("The Wi-Fi password needs 8 to 63 characters.", "Das WLAN-Passwort braucht 8 bis 63 Zeichen.")
+        key.any { it.code !in 0x20..0x7E } -> tr(
+            "The Wi-Fi password may only use letters, digits and ordinary symbols (no umlauts).",
+            "Das WLAN-Passwort darf nur Buchstaben, Ziffern und gewöhnliche Sonderzeichen enthalten (keine Umlaute).",
+        )
         else -> null
     }
 }
@@ -114,7 +133,9 @@ class RouterApi(val client: RutosClient) {
                 lastError = e
             }
         }
-        if (parts.isEmpty()) throw lastError ?: RouterException("The router did not report its identity.")
+        if (parts.isEmpty()) {
+            throw lastError ?: RouterException(tr("The router did not report its identity.", "Der Router hat seine Identität nicht gemeldet."))
+        }
         val merged = parts.filterIsInstance<JsonObject>().fold(JsonObject(emptyMap())) { acc, o -> JsonObject(o + acc) }
         return DeviceInfo.from(if (merged.isEmpty()) parts.first() else merged)
     }
@@ -136,8 +157,9 @@ class RouterApi(val client: RutosClient) {
     suspend fun changePassword(username: String, newPassword: String) {
         val users = client.get(RutosPaths.USERS).objects()
         val user = users.firstOrNull { it.find("username", "name") == username }
-            ?: throw RouterException("The router has no user '$username'.")
-        val id = user.find("id", ".name", "section") ?: throw RouterException("The router did not report the user's ID.")
+            ?: throw RouterException(tr("The router has no user '$username'.", "Der Router hat keinen Benutzer '$username'."))
+        val id = user.find("id", ".name", "section")
+            ?: throw RouterException(tr("The router did not report the user's ID.", "Der Router hat die ID des Benutzers nicht gemeldet."))
         client.put(
             "${RutosPaths.USERS}/$id",
             buildJsonObject {
@@ -177,7 +199,7 @@ class RouterApi(val client: RutosClient) {
     suspend fun setWifi(ssid: String, key: String): List<WifiInterface> {
         WifiRules.problem(ssid, key)?.let { throw RouterException(it) }
         val aps = wifiInterfaces().filter { it.isAccessPoint }
-        if (aps.isEmpty()) throw RouterException("The router reports no Wi-Fi network.")
+        if (aps.isEmpty()) throw RouterException(tr("The router reports no Wi-Fi network.", "Der Router meldet kein WLAN."))
         for (ap in aps) {
             client.put(
                 "${RutosPaths.WIFI_INTERFACES}/${ap.id}",

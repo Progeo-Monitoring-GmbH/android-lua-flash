@@ -1,5 +1,6 @@
 package com.progeo.luaflasher.core.config
 
+import com.progeo.lang.tr
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -15,7 +16,7 @@ object LuaJson {
 
     /** Parses `return { ... }`. Comment-only fields are dropped; `nil` values are left out. */
     fun parse(source: String): JsonObject = fromTable(LuaTableParser.parse(source)) as? JsonObject
-        ?: throw LuaParseException("the config is a list, not a table", 1)
+        ?: throw LuaParseException(tr("the config is a list, not a table", "die Konfiguration ist eine Liste, keine Tabelle"), 1)
 
     fun fromTable(table: LuaValue.Table): JsonElement {
         val fields = table.fields.filter { !it.commented && it.value != LuaValue.Nil }

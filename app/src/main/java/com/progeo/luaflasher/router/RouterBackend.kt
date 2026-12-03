@@ -14,15 +14,15 @@ import kotlinx.serialization.json.put
 import java.util.Base64
 
 /**
- * The router endpoints of the ProGeo backend. **Proposed contract, not built yet** (DRAFT.md
- * section 9): agree on it with the backend team before relying on it.
+ * The router endpoints of the ProGeo backend (backend repo: docs/lua_flasher.md, under
+ * `v1/flasher/`):
  *
- * - `GET  api/routers/<serial>/`              record, with `credentials` if the account may read them; 404 if unknown
- * - `POST api/routers/<serial>/`              create/update the record (no secrets)
- * - `POST api/routers/<serial>/credentials/`  store the secrets (needs `module_routers_credentials`)
- * - `POST api/routers/<serial>/backups/`      `{created, file_name, content_base64}`
- * - `POST api/routers/<serial>/reports/`      installation report
- * - `GET  api/routers/templates/?model=…`     `{"templates": [RouterTemplate, …]}`
+ * - `GET  v1/flasher/routers/<serial>/`              record, with `credentials` if the account may read them; 404 if unknown
+ * - `POST v1/flasher/routers/<serial>/`              create/update the record (no secrets)
+ * - `POST v1/flasher/routers/<serial>/credentials/`  store the secrets (versioned on the server)
+ * - `POST v1/flasher/routers/<serial>/backups/`      `{created, file_name, content_base64}`
+ * - `POST v1/flasher/routers/<serial>/reports/`      installation report
+ * - `GET  api/routers/templates/?model=…`            `{"templates": [RouterTemplate, …]}` - parked, the backend has none
  *
  * Every write is audited by the server (user from the token).
  */
@@ -30,23 +30,7 @@ class RouterBackend(private val backend: BackendClient) {
 
     /** The record, or null when the backend does not know the router. */
     suspend fun get(serial: String): RouterRecord? = try {
-        val json = backend.get("api/routers/$serial/") as? JsonObject ?: return null
-        val record = RouterStore.json.decodeFromJsonElement<RouterRecord>(JsonObject(json - "credentials"))
-        val c = json["credentials"] as? JsonObject
-        if (c == null) {
-            record
-        } else {
-            record.copy(
-                username = c.str("username") ?: record.username,
-                password = c.str("password"),
-                pendingPassword = c.str("pending_password"),
-                factoryPassword = c.str("factory_password"),
-                templateWifiKey = c.str("template_wifi_key"),
-                access = record.access?.copy(wifiKey = c.str("wifi_key")),
-                pendingAccess = record.pendingAccess?.copy(wifiKey = c.str("pending_wifi_key")),
-                factoryAccess = record.factoryAccess?.copy(wifiKey = c.str("factory_wifi_key")),
-            )
-        }
+        (backend.get("${BASE}routers/$serial/") as? JsonObject)?.let(::parseRecord)
     } catch (e: BackendNotFoundException) {
         null
     }
@@ -58,7 +42,7 @@ class RouterBackend(private val backend: BackendClient) {
             pendingAccess = record.pendingAccess?.copy(wifiKey = null),
             factoryAccess = record.factoryAccess?.copy(wifiKey = null),
         )
-        backend.post("api/routers/${record.serial}/", body = RouterStore.json.encodeToJsonElement(public) as JsonObject)
+        backend.post("${BASE}routers/${record.serial}/", body = RouterStore.json.encodeToJsonElement(public) as JsonObject)
     }
 
     suspend fun saveCredentials(record: RouterRecord) {
@@ -72,12 +56,12 @@ class RouterBackend(private val backend: BackendClient) {
             put("pending_wifi_key", record.pendingAccess?.wifiKey)
             put("factory_wifi_key", record.factoryAccess?.wifiKey)
         }
-        backend.post("api/routers/${record.serial}/credentials/", body = body)
+        backend.post("${BASE}routers/${record.serial}/credentials/", body = body)
     }
 
     suspend fun uploadBackup(serial: String, created: String, fileName: String, content: ByteArray) {
         backend.post(
-            "api/routers/$serial/backups/",
+            "${BASE}routers/$serial/backups/",
             body = buildJsonObject {
                 put("created", created)
                 put("file_name", fileName)
@@ -87,7 +71,28 @@ class RouterBackend(private val backend: BackendClient) {
     }
 
     suspend fun sendReport(serial: String, report: JsonObject) {
-        backend.post("api/routers/$serial/reports/", body = report)
+        backend.post("${BASE}routers/$serial/reports/", body = report)
+    }
+
+    companion object {
+        /** The LUA Flasher module of the backend. */
+        const val BASE = "v1/flasher/"
+
+        /** A record as the backend answers it (GET routers/<serial>/, GET assigned/), credentials merged in. */
+        fun parseRecord(json: JsonObject): RouterRecord {
+            val record = RouterStore.json.decodeFromJsonElement<RouterRecord>(JsonObject(json - "credentials" - "assigned_at"))
+            val c = json["credentials"] as? JsonObject ?: return record
+            return record.copy(
+                username = c.str("username") ?: record.username,
+                password = c.str("password"),
+                pendingPassword = c.str("pending_password"),
+                factoryPassword = c.str("factory_password"),
+                templateWifiKey = c.str("template_wifi_key"),
+                access = record.access?.copy(wifiKey = c.str("wifi_key")),
+                pendingAccess = record.pendingAccess?.copy(wifiKey = c.str("pending_wifi_key")),
+                factoryAccess = record.factoryAccess?.copy(wifiKey = c.str("factory_wifi_key")),
+            )
+        }
     }
 
     suspend fun templates(model: String?): List<RouterTemplate> {

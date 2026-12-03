@@ -58,6 +58,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.progeo.core.qr.CodeScanDialog
+import com.progeo.lang.tr
 import com.progeo.core.ui.MessageCard
 import com.progeo.core.ui.copyToClipboard
 import com.progeo.luaflasher.AppGraph
@@ -131,11 +132,11 @@ class ProfileEditorViewModel : ViewModel() {
         val parsed = try {
             Json.parseToJsonElement(text)
         } catch (e: Exception) {
-            jsonError = e.message?.lineSequence()?.firstOrNull()?.take(200) ?: "not valid JSON"
+            jsonError = e.message?.lineSequence()?.firstOrNull()?.take(200) ?: tr("not valid JSON", "kein gültiges JSON")
             return
         }
         if (parsed !is JsonObject) {
-            jsonError = "must be a JSON object: { … }"
+            jsonError = tr("must be a JSON object: { … }", "muss ein JSON-Objekt sein: { … }")
             return
         }
         replaceConfig(parsed)
@@ -175,11 +176,14 @@ class ProfileEditorViewModel : ViewModel() {
                 try {
                     onSaved(graph.m5Profiles.saveConfig(m5, M5Source.QR).id)
                 } catch (e: StoreUnreadableException) {
-                    scanResult = (e.message ?: "The M5 profiles could not be read.") to true
+                    scanResult = (e.message ?: tr("The M5 profiles could not be read.", "Die M5-Profile konnten nicht gelesen werden.")) to true
                 }
             }
         } catch (e: FlasherException) {
-            scanResult = "This is an M5Stack config, but it cannot be used: ${e.userMessage}" to true
+            scanResult = tr(
+                "This is an M5Stack config, but it cannot be used: ${e.userMessage}",
+                "Das ist eine M5Stack-Konfiguration, aber sie kann nicht verwendet werden: ${e.userMessage}",
+            ) to true
         }
         return true
     }
@@ -195,7 +199,11 @@ class ProfileEditorViewModel : ViewModel() {
                 hasScan = true
                 if (name.isBlank()) name = (LuaJson.get(config, DeviceConfigBuilder.DEVICE_HASH) as? JsonPrimitive)?.content.orEmpty()
                 val shown = r.paths.take(8).joinToString() + if (r.paths.size > 8) ", …" else ""
-                "Added ${r.paths.size} value${if (r.paths.size == 1) "" else "s"} from the QR code: $shown. Check them and save." to false
+                val count = r.paths.size
+                tr(
+                    "Added $count value${if (count == 1) "" else "s"} from the QR code: $shown. Check them and save.",
+                    "${if (count == 1) "1 Wert" else "$count Werte"} aus dem QR-Code übernommen: $shown. Prüfe sie und speichere.",
+                ) to false
             }
         }
     }
@@ -209,7 +217,7 @@ class ProfileEditorViewModel : ViewModel() {
 
     fun profile() = Profile(
         id = profileId ?: UUID.randomUUID().toString(),
-        name = name.trim().ifEmpty { (LuaJson.get(config, DeviceConfigBuilder.DEVICE_HASH) as? JsonPrimitive)?.content ?: "profile" },
+        name = name.trim().ifEmpty { (LuaJson.get(config, DeviceConfigBuilder.DEVICE_HASH) as? JsonPrimitive)?.content ?: tr("profile", "Profil") },
         config = config,
         boardReadAt = boardReadAt,
     )
@@ -259,18 +267,20 @@ fun ProfileEditorScreen(id: String?, onDone: () -> Unit, onFlash: (String) -> Un
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text(if (isNew) "New profile" else vm.name.ifEmpty { "Profile" }) },
-            navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+            title = { Text(if (isNew) tr("New profile", "Neues Profil") else vm.name.ifEmpty { tr("Profile", "Profil") }) },
+            navigationIcon = {
+                IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back", "Zurück")) }
+            },
             actions = {
                 if (isNew) {
                     IconButton(onClick = { vm.scanning = true }, enabled = vm.loaded) {
-                        Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan a config QR code")
+                        Icon(Icons.Default.QrCodeScanner, contentDescription = tr("Scan a config QR code", "Konfigurations-QR-Code scannen"))
                     }
                 }
             },
         )
         TabRow(selectedTabIndex = tab) {
-            listOf("Values", "Lua", "JSON").forEachIndexed { i, title ->
+            listOf(tr("Values", "Werte"), "Lua", "JSON").forEachIndexed { i, title ->
                 Tab(selected = tab == i, onClick = {
                     if (tab == 2 && i != 2) vm.leaveJson()
                     tab = i
@@ -294,20 +304,35 @@ fun ProfileEditorScreen(id: String?, onDone: () -> Unit, onFlash: (String) -> Un
                     0 -> {
                         if (isNew) vm.scanResult?.let { (text, error) -> MessageCard(text, error) }
                         saveError?.let { MessageCard(it) }
-                        vm.jsonError?.let { MessageCard("JSON tab: $it. These values are its last valid state.") }
+                        vm.jsonError?.let {
+                            MessageCard(
+                                tr(
+                                    "JSON tab: $it. These values are its last valid state.",
+                                    "JSON-Tab: $it. Diese Werte sind sein letzter gültiger Stand.",
+                                ),
+                            )
+                        }
                         OutlinedTextField(
                             value = vm.name,
                             onValueChange = { vm.name = it },
-                            label = { Text("Profile name") },
-                            placeholder = { Text("the device hash") },
+                            label = { Text(tr("Profile name", "Profilname")) },
+                            placeholder = { Text(tr("the device hash", "der Device-Hash")) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         vm.boardReadAt?.let {
-                            Text("Read from the board over USB, ${it.replace('T', ' ')}", style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                tr("Read from the board over USB", "Per USB vom Board gelesen") + ", ${it.replace('T', ' ')}",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         }
                         Text(
-                            "Swipe through the sections of device_config.lua; the pencil edits one. Empty values are left out; when flashing, the bundle's template fills in its defaults.",
+                            tr(
+                                "Swipe through the sections of device_config.lua; the pencil edits one. Empty values are left out; " +
+                                    "when flashing, the bundle's template fills in its defaults.",
+                                "Wische durch die Abschnitte von device_config.lua; der Stift bearbeitet einen. Leere Werte werden " +
+                                    "weggelassen; beim Flashen ergänzt die Vorlage des Bundles ihre Vorgaben.",
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                         )
                         if (template != null) {
@@ -323,12 +348,15 @@ fun ProfileEditorScreen(id: String?, onDone: () -> Unit, onFlash: (String) -> Un
                     }
                     1 -> {
                         val lua = vm.lua()
-                        TextTools("The file as it is flashed: config/device_config.lua.", onCopy = { copyToClipboard(context, "device_config.lua", lua) })
+                        TextTools(tr("The file as it is flashed: config/device_config.lua.", "Die Datei, wie sie geflasht wird: config/device_config.lua."), onCopy = { copyToClipboard(context, "device_config.lua", lua) })
                         CodeCard(lua)
                     }
                     else -> {
                         TextTools(
-                            "Edit freely. As soon as it is a valid JSON object, the other tabs show it.",
+                            tr(
+                                "Edit freely. As soon as it is a valid JSON object, the other tabs show it.",
+                                "Frei bearbeiten. Sobald es ein gültiges JSON-Objekt ist, zeigen es die anderen Tabs.",
+                            ),
                             onCopy = { copyToClipboard(context, "device_config.json", vm.jsonShown()) },
                         )
                         CodeField(vm.jsonShown(), vm::setJson, vm.jsonError)
@@ -357,12 +385,12 @@ fun ProfileEditorScreen(id: String?, onDone: () -> Unit, onFlash: (String) -> Un
                     onClick = { save { onFlash(it.id) } },
                     containerColor = if (canSave) colors.secondaryContainer else disabledFab(),
                     contentColor = if (canSave) colors.onSecondaryContainer else disabledFabContent(),
-                ) { Icon(Icons.Default.FlashOn, contentDescription = "Save and flash") }
+                ) { Icon(Icons.Default.FlashOn, contentDescription = tr("Save and flash", "Speichern und flashen")) }
                 FloatingActionButton(
                     onClick = { save { onDone() } },
                     containerColor = if (canSave) colors.primaryContainer else disabledFab(),
                     contentColor = if (canSave) colors.onPrimaryContainer else disabledFabContent(),
-                ) { Icon(Icons.Default.Save, contentDescription = "Save") }
+                ) { Icon(Icons.Default.Save, contentDescription = tr("Save", "Speichern")) }
             }
         }
     }
@@ -380,8 +408,11 @@ fun ProfileEditorScreen(id: String?, onDone: () -> Unit, onFlash: (String) -> Un
                     tab = 0 // the result shows on the Values tab
                 }
             },
-            title = "Scan a config QR code",
-            hint = "Hold the QR code with the device config (Lua, JSON or M5Stack config.py) inside the frame.",
+            title = tr("Scan a config QR code", "Konfigurations-QR-Code scannen"),
+            hint = tr(
+                "Hold the QR code with the device config (Lua, JSON or M5Stack config.py) inside the frame.",
+                "Halte den QR-Code mit der Gerätekonfiguration (Lua, JSON oder M5Stack config.py) in den Rahmen.",
+            ),
         )
     }
 }
@@ -397,7 +428,7 @@ private fun disabledFabContent(): Color = MaterialTheme.colorScheme.onSurface.co
 private fun TextTools(text: String, onCopy: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Text(text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-        IconButton(onClick = onCopy) { Icon(Icons.Default.ContentCopy, contentDescription = "Copy to the clipboard") }
+        IconButton(onClick = onCopy) { Icon(Icons.Default.ContentCopy, contentDescription = tr("Copy to the clipboard", "In die Zwischenablage kopieren")) }
     }
 }
 

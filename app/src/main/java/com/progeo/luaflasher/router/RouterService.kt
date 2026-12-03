@@ -12,6 +12,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
+import com.progeo.lang.tr
 import com.progeo.luaflasher.MainActivity
 import com.progeo.luaflasher.R
 import com.progeo.luaflasher.graph
@@ -28,8 +29,8 @@ class RouterService : LifecycleService() {
     override fun onCreate() {
         super.onCreate()
         val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Router session", NotificationManager.IMPORTANCE_LOW))
-        ServiceCompat.startForeground(this, ID, notification("Connecting"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, tr("Router session", "Router-Sitzung"), NotificationManager.IMPORTANCE_LOW))
+        ServiceCompat.startForeground(this, ID, notification(tr("Connecting", "Verbinde")), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         val lock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "luaflasher:router")
         wakeLock = lock
 
@@ -43,7 +44,10 @@ class RouterService : LifecycleService() {
                 if (s.busy == null && lock.isHeld) lock.release()
                 val text = s.busy?.let { b -> s.progress?.let { "$b ${(it * 100).toInt()} %" } ?: b }
                     ?: s.error
-                    ?: "Connected to ${s.device?.modelName ?: "router"} ${s.serial ?: ""}".trim()
+                    ?: tr(
+                        "Connected to ${s.device?.modelName ?: "router"} ${s.serial ?: ""}",
+                        "Verbunden mit ${s.device?.modelName ?: "Router"} ${s.serial ?: ""}",
+                    ).trim()
                 manager.notify(ID, notification(text))
             }
         }

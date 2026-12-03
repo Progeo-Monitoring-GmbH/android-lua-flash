@@ -1,5 +1,6 @@
 package com.progeo.luaflasher.m5
 
+import com.progeo.lang.tr
 import com.progeo.luaflasher.core.FlasherException
 import com.progeo.luaflasher.core.m5.M5Config
 import com.progeo.luaflasher.core.m5.M5DeviceInfo
@@ -80,13 +81,13 @@ class M5Session(
             try {
                 run(request)
             } catch (e: CancellationException) {
-                _state.update { it.copy(error = "Cancelled.") }
+                _state.update { it.copy(error = tr("Cancelled.", "Abgebrochen.")) }
                 throw e
             } catch (e: FlasherException) {
-                log("Error: ${e.message}")
+                log(tr("Error", "Fehler") + ": ${e.message}")
                 _state.update { it.copy(error = e.userMessage) }
             } catch (e: Exception) {
-                log("Error: $e")
+                log(tr("Error", "Fehler") + ": $e")
                 _state.update { it.copy(error = e.message ?: e.javaClass.simpleName) }
             } finally {
                 _state.update { it.copy(running = false, step = null, progress = null) }
@@ -99,8 +100,19 @@ class M5Session(
     }
 
     private suspend fun run(request: M5Job) {
-        if (flash.isActive) throw FlasherException("A flash job holds the USB port. Finish or cancel it first.")
-        val profile = request.profileId?.let { profiles.get(it) ?: throw FlasherException("The profile is gone. Scan the QR code again.") }
+        if (flash.isActive) {
+            throw FlasherException(
+                tr(
+                    "A flash job holds the USB port. Finish or cancel it first.",
+                    "Ein Flash-Auftrag belegt den USB-Port. Schließ ihn erst ab oder brich ihn ab.",
+                ),
+            )
+        }
+        val profile = request.profileId?.let {
+            profiles.get(it) ?: throw FlasherException(
+                tr("The profile is gone. Scan the QR code again.", "Das Profil ist weg. Scann den QR-Code erneut."),
+            )
+        }
         // Open the release before touching the M5: a missing or damaged file fails here.
         val bundle = request.bundleId?.let { firmware.open(it) }
 
@@ -124,14 +136,29 @@ class M5Session(
             _state.update { it.copy(device = info) }
 
             if (request.readOnly) {
-                val text = info.configText ?: throw FlasherException("This M5 has no config.py yet. Scan its config QR code instead.")
+                val text = info.configText ?: throw FlasherException(
+                    tr(
+                        "This M5 has no config.py yet. Scan its config QR code instead.",
+                        "Dieser M5 hat noch keine config.py. Scann stattdessen seinen Konfigurations-QR-Code.",
+                    ),
+                )
                 val config = try {
                     M5Config.parse(text)
                 } catch (e: FlasherException) {
-                    throw FlasherException("The M5's config.py could not be read: ${e.userMessage}")
+                    throw FlasherException(
+                        tr(
+                            "The M5's config.py could not be read: ${e.userMessage}",
+                            "Die config.py des M5 konnte nicht gelesen werden: ${e.userMessage}",
+                        ),
+                    )
                 }
                 val saved = profiles.saveConfig(config, M5Source.DEVICE)
-                _state.update { it.copy(savedProfileId = saved.id, done = "Read config.py of ${saved.name}.") }
+                _state.update {
+                    it.copy(
+                        savedProfileId = saved.id,
+                        done = tr("Read config.py of ${saved.name}.", "config.py von ${saved.name} gelesen."),
+                    )
+                }
                 succeeded = true
                 return
             }
@@ -141,7 +168,12 @@ class M5Session(
                 val wanted = profile.deviceHash
                 if (onDevice != null && wanted != null && onDevice != wanted && !request.overwriteOtherDevice) {
                     _state.update { it.copy(otherDevice = onDevice to wanted) }
-                    throw FlasherException("This M5 is configured as $onDevice, the profile is for $wanted. Nothing was changed.")
+                    throw FlasherException(
+                        tr(
+                            "This M5 is configured as $onDevice, the profile is for $wanted. Nothing was changed.",
+                            "Dieser M5 ist als $onDevice konfiguriert, das Profil ist für $wanted. Es wurde nichts geändert.",
+                        ),
+                    )
                 }
             }
 
@@ -160,23 +192,40 @@ class M5Session(
                         ?.let { old ->
                             // The M5 is written already: a profile that cannot be stored must not fail the run.
                             runCatching { profiles.saveConfig(old, M5Source.DEVICE) }
-                                .onSuccess { log("Previous config.py kept as profile ${it.name}") }
-                                .onFailure { log("Previous config.py (${old.deviceHash}) could NOT be kept: ${it.message}") }
+                                .onSuccess { log(tr("Previous config.py kept as profile ${it.name}", "Bisherige config.py als Profil ${it.name} behalten")) }
+                                .onFailure { log(
+                                        tr(
+                                            "Previous config.py (${old.deviceHash}) could NOT be kept: ${it.message}",
+                                            "Bisherige config.py (${old.deviceHash}) konnte NICHT behalten werden: ${it.message}",
+                                        ),
+                                    ) }
                         }
                 }
             }
             val what = listOfNotNull(
-                bundle?.let { "firmware ${it.manifest.firmware}" },
-                profile?.let { "config.py for ${it.name}" },
-            ).joinToString(" and ")
-            _state.update { it.copy(done = "Done: $what. The M5 restarts and goes back to work.") }
+                bundle?.let { tr("firmware ${it.manifest.firmware}", "Firmware ${it.manifest.firmware}") },
+                profile?.let { tr("config.py for ${it.name}", "config.py für ${it.name}") },
+            ).joinToString(tr(" and ", " und "))
+            _state.update {
+                it.copy(
+                    done = tr(
+                        "Done: $what. The M5 restarts and goes back to work.",
+                        "Fertig: $what. Der M5 startet neu und arbeitet weiter.",
+                    ),
+                )
+            }
             succeeded = true
         } finally {
             // Once stopped, the firmware only runs again after a reset: always restart, also after an error.
             if (connected) {
                 runCatching { if (succeeded) installer.restart() else installer.recoverAndRestart() }
-                    .onSuccess { log("Restarted.") }
-                    .onFailure { log("Restart failed: ${it.message}. Switch the M5 off and on.") }
+                    .onSuccess { log(tr("Restarted.", "Neu gestartet.")) }
+                    .onFailure { log(
+                            tr(
+                                "Restart failed: ${it.message}. Switch the M5 off and on.",
+                                "Neustart fehlgeschlagen: ${it.message}. Schalte den M5 aus und wieder ein.",
+                            ),
+                        ) }
             }
             port.close()
         }

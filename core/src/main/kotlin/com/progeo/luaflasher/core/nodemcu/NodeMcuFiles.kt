@@ -1,10 +1,14 @@
 package com.progeo.luaflasher.core.nodemcu
 
+import com.progeo.lang.tr
 import com.progeo.luaflasher.core.FlasherException
 import com.progeo.luaflasher.core.config.LuaString.quote
 
 class FileReadException(path: String, detail: String) : FlasherException(
-    "Reading $path from the board failed. Retry; check the cable.",
+    tr(
+        "Reading $path from the board failed. Retry; check the cable.",
+        "Lesen von $path vom Board fehlgeschlagen. Versuch es erneut; prüf das Kabel.",
+    ),
     "read $path: $detail",
 )
 

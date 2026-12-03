@@ -1,5 +1,6 @@
 package com.progeo.luaflasher.data
 
+import com.progeo.lang.tr
 import com.progeo.luaflasher.core.m5.M5Config
 import com.progeo.luaflasher.m5.M5Profile
 import com.progeo.luaflasher.m5.M5ProfileStore
@@ -30,7 +31,7 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
-class WrongPasswordException : Exception("Wrong password, or the file is damaged.")
+class WrongPasswordException : Exception(tr("Wrong password, or the file is damaged.", "Falsches Passwort, oder die Datei ist beschädigt."))
 
 class BackupFormatException(message: String) : Exception(message)
 
@@ -69,7 +70,11 @@ object BackupCrypto {
 
     fun open(envelope: JsonObject, password: CharArray): ByteArray {
         try {
-            if (envelope["format"]?.jsonPrimitive?.int != FORMAT) throw BackupFormatException("This backup was made by a newer app version.")
+            if (envelope["format"]?.jsonPrimitive?.int != FORMAT) {
+                throw BackupFormatException(
+                    tr("This backup was made by a newer app version.", "Diese Sicherung stammt von einer neueren App-Version."),
+                )
+            }
             val b64 = Base64.getDecoder()
             val iterations = envelope["iterations"]!!.jsonPrimitive.int
             val salt = b64.decode(envelope["salt"]!!.jsonPrimitive.content)
@@ -84,7 +89,8 @@ object BackupCrypto {
         } catch (e: BackupFormatException) {
             throw e
         } catch (e: Exception) {
-            throw BackupFormatException("The backup file is damaged (${e.javaClass.simpleName}).")
+            val type = e.javaClass.simpleName
+            throw BackupFormatException(tr("The backup file is damaged ($type).", "Die Sicherungsdatei ist beschädigt ($type)."))
         }
     }
 
@@ -125,9 +131,9 @@ data class BackupContent(
     )
 
     fun summary(): String = listOfNotNull(
-        "${profiles.size} profiles",
-        m5Profiles.size.takeIf { it > 0 }?.let { "$it M5 profiles" },
-        "${routers.size} routers",
+        tr("${profiles.size} profiles", "${profiles.size} Profile"),
+        m5Profiles.size.takeIf { it > 0 }?.let { tr("$it M5 profiles", "$it M5-Profile") },
+        tr("${routers.size} routers", "${routers.size} Router"),
     ).joinToString(", ")
 
     companion object {
@@ -146,7 +152,7 @@ data class BackupContent(
             val element = try {
                 json.parseToJsonElement(text)
             } catch (e: Exception) {
-                throw BackupFormatException("Not a backup: the file is no JSON.")
+                throw BackupFormatException(tr("Not a backup: the file is no JSON.", "Keine Sicherung: Die Datei ist kein JSON."))
             }
             if (BackupCrypto.isSealed(element)) {
                 password ?: return null
@@ -155,23 +161,28 @@ data class BackupContent(
             return when {
                 element is JsonArray && element.all { (it as? JsonObject)?.containsKey("op") == true } ->
                     BackupContent(outbox = json.decodeFromJsonElement(ListSerializer(OutboxOp.serializer()), element))
-                element !is JsonObject -> throw BackupFormatException("Not a backup of this app.")
+                element !is JsonObject -> throw BackupFormatException(notOurBackup)
                 element.kind == KIND -> json.decodeFromJsonElement(serializer(), element)
                 element.kind == PROFILE_KIND -> BackupContent(
                     profiles = listOf(
                         Profile(
-                            id = element.str("id") ?: throw BackupFormatException("The profile file has no id."),
+                            id = element.str("id")
+                                ?: throw BackupFormatException(tr("The profile file has no id.", "Die Profildatei hat keine ID.")),
                             name = element.str("name") ?: "unnamed",
-                            config = element["config"] as? JsonObject ?: throw BackupFormatException("The profile file has no config."),
+                            config = element["config"] as? JsonObject ?: throw BackupFormatException(
+                                tr("The profile file has no config.", "Die Profildatei hat keine Konfiguration."),
+                            ),
                             boardReadAt = element.str("board_read_at"),
                         ),
                     ),
                 )
                 element.containsKey("serial") && element.containsKey("username") ->
                     BackupContent(routers = listOf(json.decodeFromJsonElement(RouterRecord.serializer(), element)))
-                else -> throw BackupFormatException("Not a backup of this app.")
+                else -> throw BackupFormatException(notOurBackup)
             }
         }
+
+        private val notOurBackup: String get() = tr("Not a backup of this app.", "Keine Sicherung dieser App.")
 
         private val JsonObject.kind get() = str("kind")
         private fun JsonObject.str(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
@@ -188,11 +199,18 @@ data class RestoreResult(
     val routersSkipped: Int,
 ) {
     fun message(): String = buildString {
-        append("Restored: $profilesAdded profiles")
-        if (m5Added + m5Skipped > 0) append(", $m5Added M5 profiles")
-        append(", $routersAdded routers.")
+        append(tr("Restored: $profilesAdded profiles", "Wiederhergestellt: $profilesAdded Profile"))
+        if (m5Added + m5Skipped > 0) append(tr(", $m5Added M5 profiles", ", $m5Added M5-Profile"))
+        append(tr(", $routersAdded routers.", ", $routersAdded Router."))
         val skipped = profilesSkipped + m5Skipped + routersSkipped
-        if (skipped > 0) append(" Already on the phone and left as they are: $skipped.")
+        if (skipped > 0) {
+            append(
+                tr(
+                    " Already on the phone and left as they are: $skipped.",
+                    " Schon auf dem Handy und unverändert gelassen: $skipped.",
+                ),
+            )
+        }
     }
 }
 
@@ -214,9 +232,9 @@ class BackupService(
         m5Profiles.load()
         routers.load()
         val missing = listOfNotNull(
-            "profiles".takeIf { profiles.loadError.value != null },
-            "M5 profiles".takeIf { m5Profiles.loadError.value != null },
-            "routers".takeIf { routers.loadError.value != null },
+            tr("profiles", "Profile").takeIf { profiles.loadError.value != null },
+            tr("M5 profiles", "M5-Profile").takeIf { m5Profiles.loadError.value != null },
+            tr("routers", "Router").takeIf { routers.loadError.value != null },
         )
         val content = BackupContent(
             created = OffsetDateTime.now().withNano(0).toString(),

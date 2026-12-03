@@ -26,6 +26,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.compose.ui.res.stringResource
 import com.progeo.core.legal.ImpressumScreen
+import com.progeo.lang.tr
 import com.progeo.luaflasher.BuildConfig
 import com.progeo.luaflasher.R
 import com.progeo.luaflasher.ui.bundles.BundlesScreen
@@ -42,13 +43,16 @@ import com.progeo.luaflasher.ui.routers.RouterScreen
 import com.progeo.luaflasher.ui.routers.RoutersScreen
 import com.progeo.luaflasher.ui.settings.SettingsScreen
 
-private enum class Tab(val route: String, val label: String, val icon: ImageVector) {
-    HOME("home", "Home", Icons.Default.Home),
-    BUNDLES("bundles", "Bundles", Icons.Default.Inventory2),
-    PROFILES("profiles", "Profiles", Icons.Default.Badge),
-    ROUTERS("routers", "Routers", Icons.Default.Router),
-    MONITOR("monitor", "Monitor", Icons.Default.Terminal),
-    SETTINGS("settings", "Settings", Icons.Default.Settings),
+private enum class Tab(val route: String, private val en: String, private val de: String, val icon: ImageVector) {
+    HOME("home", "Home", "Start", Icons.Default.Home),
+    BUNDLES("bundles", "Bundles", "Bundles", Icons.Default.Inventory2),
+    PROFILES("profiles", "Profiles", "Profile", Icons.Default.Badge),
+    ROUTERS("routers", "Routers", "Router", Icons.Default.Router),
+    MONITOR("monitor", "Monitor", "Monitor", Icons.Default.Terminal),
+    SETTINGS("settings", "Settings", "Einstellungen", Icons.Default.Settings),
+    ;
+
+    val label: String get() = tr(en, de)
 }
 
 /** Third-party software of this app on top of progeo-core's. */

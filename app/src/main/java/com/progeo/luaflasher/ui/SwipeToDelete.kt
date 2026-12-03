@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.progeo.lang.tr
 
 /**
  * A list item that can be swiped away in either direction. The swipe does not delete anything:
@@ -46,7 +47,7 @@ fun SwipeToDelete(onDelete: () -> Unit, modifier: Modifier = Modifier, content: 
                 contentAlignment = if (direction == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd,
             ) {
                 if (direction != SwipeToDismissBoxValue.Settled) {
-                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.onErrorContainer)
+                    Icon(Icons.Default.Delete, contentDescription = tr("Delete", "Löschen"), tint = MaterialTheme.colorScheme.onErrorContainer)
                 }
             }
         },

@@ -1,5 +1,6 @@
 package com.progeo.luaflasher.router
 
+import com.progeo.lang.tr
 import com.progeo.luaflasher.core.config.LuaJson
 import com.progeo.luaflasher.data.Profile
 import com.progeo.luaflasher.data.ProfileStore
@@ -45,7 +46,8 @@ data class RouterWifi(
          * record: no connection to the router is needed. Returns the saved profile.
          */
         suspend fun link(profiles: ProfileStore, profileId: String, wifi: RouterWifi): Profile {
-            val profile = profiles.get(profileId) ?: throw RouterException("The profile no longer exists.")
+            val profile = profiles.get(profileId)
+                ?: throw RouterException(tr("The profile no longer exists.", "Das Profil existiert nicht mehr."))
             val linked = profile.copy(config = LuaJson.with(profile.config, SECTION, wifi.section(profile.config[SECTION] as? JsonObject)))
             profiles.save(linked)
             return linked

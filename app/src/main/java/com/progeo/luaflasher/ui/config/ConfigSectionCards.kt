@@ -36,6 +36,7 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
@@ -61,6 +62,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.progeo.core.ui.theme.StatusColors
+import com.progeo.lang.tr
 import com.progeo.luaflasher.core.config.Choice
 import com.progeo.luaflasher.core.config.ConfigChoices
 import com.progeo.luaflasher.core.config.ConfigIssue
@@ -104,11 +106,12 @@ private data class EditField(
     val secret: Boolean get() = key.lowercase() in SECRET_NAMES
 }
 
-/** The router section: user and password. */
-private val ROUTER_FIELDS = listOf(
-    EditField("user", FieldKind.STRING, null, null, "user name of the router"),
-    EditField("pwd", FieldKind.STRING, null, null, "password of the router"),
-)
+/** The router section: user and password (a getter, so the descriptions follow a language change). */
+private val ROUTER_FIELDS: List<EditField>
+    get() = listOf(
+        EditField("user", FieldKind.STRING, null, null, tr("user name of the router", "Benutzername des Routers")),
+        EditField("pwd", FieldKind.STRING, null, null, tr("password of the router", "Passwort des Routers")),
+    )
 
 /** The fields of a section: the template's, plus values the config has that the template does not know. */
 private fun fieldsOf(template: ConfigTemplate, section: String, values: JsonObject?, hidden: Set<String>): List<EditField> {
@@ -116,7 +119,8 @@ private fun fieldsOf(template: ConfigTemplate, section: String, values: JsonObje
     if (section == ROUTER) ROUTER_FIELDS.forEach { fields[it.key] = it }
     for (f in template.fields) {
         if (f.section != section || f.name.contains('.') || f.path in hidden) continue
-        fields[f.name] = EditField(f.name, f.kind, ConfigChoices.of(f.path), f.default?.let { "default: $it" } ?: f.hint?.let { "e.g. $it" }, f.description)
+        val hint = f.default?.let { tr("default: $it", "Vorgabe: $it") } ?: f.hint?.let { tr("e.g. $it", "z. B. $it") }
+        fields[f.name] = EditField(f.name, f.kind, ConfigChoices.of(f.path), hint, f.description)
     }
     values?.forEach { (key, value) ->
         if (key !in fields && value is JsonPrimitive && "$section.$key" !in hidden) {
@@ -171,7 +175,7 @@ fun ConfigSectionCards(
 
     val withErrors = sections.filter { s -> issues.any { it.severity == Severity.ERROR && it.path.startsWith("$s.") } }
     if (withErrors.isNotEmpty()) {
-        Text("⚠ To fix: ${withErrors.joinToString()}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        Text("⚠ " + tr("To fix", "Zu korrigieren") + ": ${withErrors.joinToString()}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
     }
 
     // While swiping, the height moves from the current card's to the next one's.
@@ -202,6 +206,7 @@ fun ConfigSectionCards(
             onEdit = { editing = name },
             onRemove = if (name == ROUTER) ({ onSetSection(ROUTER, null) }) else null,
             onFromRouter = if (name == RouterWifi.SECTION && routerWifis.isNotEmpty()) ({ pickRouter = true }) else null,
+            routerLinked = name == RouterWifi.SECTION && routerWifis.any { it.usedBy(config) },
             modifier = Modifier
                 // measured at its own height, not squeezed to the pager's
                 .wrapContentHeight(Alignment.Top, unbounded = true)
@@ -229,7 +234,7 @@ fun ConfigSectionCards(
         OutlinedButton(onClick = { editing = ROUTER }, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.Router, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("Add router")
+            Text(tr("Add router", "Router hinzufügen"))
         }
     }
 
@@ -271,18 +276,32 @@ private fun SectionCard(
     onEdit: () -> Unit,
     onRemove: (() -> Unit)?,
     onFromRouter: (() -> Unit)?,
+    routerLinked: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Card(modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                if (onRemove != null) IconButton(onClick = onRemove) { Icon(Icons.Default.Delete, contentDescription = "Remove $name") }
-                if (onFromRouter != null) IconButton(onClick = onFromRouter) { Icon(Icons.Default.Router, contentDescription = "Wi-Fi from a router") }
-                IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = "Edit $name") }
+                if (onRemove != null) {
+                    IconButton(onClick = onRemove) { Icon(Icons.Default.Delete, contentDescription = tr("Remove $name", "$name entfernen")) }
+                }
+                if (onFromRouter != null) IconButton(onClick = onFromRouter) {
+                    // Green: the Wi-Fi is one of the routers on the phone.
+                    Icon(
+                        Icons.Default.Router,
+                        contentDescription = if (routerLinked) {
+                            tr("Wi-Fi from a router (linked)", "WLAN von einem Router (verknüpft)")
+                        } else {
+                            tr("Wi-Fi from a router", "WLAN von einem Router")
+                        },
+                        tint = if (routerLinked) StatusColors.ok else LocalContentColor.current,
+                    )
+                }
+                IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = tr("Edit $name", "$name bearbeiten")) }
             }
             if (values.isEmpty()) {
-                Text("Nothing set: the defaults apply.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("Nothing set: the defaults apply.", "Nichts gesetzt: Es gelten die Vorgaben."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             values.forEach { (key, value) ->
                 Row {
@@ -330,12 +349,16 @@ private fun SectionDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isNew) "Add $name" else "Edit $name") },
+        title = { Text(if (isNew) tr("Add $name", "$name hinzufügen") else tr("Edit $name", "$name bearbeiten")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 fields.forEach { f ->
-                    val error = if (f.key in invalid) "must be ${if (f.kind == FieldKind.NUMBER) "a number" else "true or false"}" else null
+                    val error = when {
+                        f.key !in invalid -> null
+                        f.kind == FieldKind.NUMBER -> tr("must be a number", "muss eine Zahl sein")
+                        else -> tr("must be true or false", "muss true oder false sein")
+                    }
                     FieldInput(name, f, texts[f.key].orEmpty(), error) { texts[f.key] = it }
                 }
             }
@@ -355,9 +378,9 @@ private fun SectionDialog(
                     }
                     onSave(JsonObject(result))
                 },
-            ) { Text("Save") }
+            ) { Text(tr("Save", "Speichern")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel", "Abbrechen")) } },
     )
 }
 
@@ -369,10 +392,10 @@ private fun FieldInput(section: String, f: EditField, text: String, error: Strin
         f.kind == FieldKind.BOOLEAN -> Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
                 Text(f.key)
-                Text(listOfNotNull(text.ifEmpty { "not set" }, f.description).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                Text(listOfNotNull(text.ifEmpty { tr("not set", "nicht gesetzt") }, f.description).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
             }
             // "not set" is a value of its own (e.g. control.rpi: unset = autodetect).
-            if (text.isNotEmpty()) TextButton(onClick = { onChange("") }) { Text("Unset") }
+            if (text.isNotEmpty()) TextButton(onClick = { onChange("") }) { Text(tr("Unset", "Zurücksetzen")) }
             Switch(checked = text == "true", onCheckedChange = { onChange(it.toString()) })
         }
         f.choices != null -> {
@@ -394,7 +417,7 @@ private fun FieldInput(section: String, f: EditField, text: String, error: Strin
                 )
                 ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                     if (text.isNotEmpty()) {
-                        DropdownMenuItem(text = { Text("(not set)") }, onClick = {
+                        DropdownMenuItem(text = { Text(tr("(not set)", "(nicht gesetzt)")) }, onClick = {
                             onChange("")
                             expanded = false
                         })
@@ -430,7 +453,7 @@ private fun FieldInput(section: String, f: EditField, text: String, error: Strin
                 ),
                 trailingIcon = if (f.secret) ({
                     IconButton(onClick = { visible = !visible }) {
-                        Icon(if (visible) Icons.Default.VisibilityOff else Icons.Default.Visibility, contentDescription = "Show")
+                        Icon(if (visible) Icons.Default.VisibilityOff else Icons.Default.Visibility, contentDescription = tr("Show", "Anzeigen"))
                     }
                 }) else null,
                 modifier = Modifier.fillMaxWidth(),

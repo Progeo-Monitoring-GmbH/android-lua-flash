@@ -14,11 +14,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.progeo.core.ui.theme.StatusColors
+import com.progeo.lang.tr
 import com.progeo.luaflasher.data.Profile
 import com.progeo.luaflasher.graph
 import com.progeo.luaflasher.router.RouterWifi
@@ -43,11 +46,11 @@ fun rememberWifiLinker(): (profileId: String, wifi: RouterWifi) -> Unit {
         scope.launch {
             val text = try {
                 val p = RouterWifi.link(graph.profiles, profileId, wifi)
-                "${p.name} now uses the Wi-Fi \"${wifi.ssid}\"."
+                tr("${p.name} now uses the Wi-Fi \"${wifi.ssid}\".", "${p.name} nutzt jetzt das WLAN \"${wifi.ssid}\".")
             } catch (e: RouterException) {
                 e.userMessage
             } catch (e: Exception) {
-                "Not linked: ${e.message ?: e.javaClass.simpleName}"
+                tr("Not linked", "Nicht verknüpft") + ": ${e.message ?: e.javaClass.simpleName}"
             }
             Toast.makeText(context, text, Toast.LENGTH_LONG).show()
         }
@@ -57,13 +60,21 @@ fun rememberWifiLinker(): (profileId: String, wifi: RouterWifi) -> Unit {
 /** The microBOX profiles on the phone, each with the Wi-Fi it uses now; one tap picks one. */
 @Composable
 fun ProfilePickerDialog(wifi: RouterWifi?, onDismiss: () -> Unit, onPick: (Profile) -> Unit) {
-    val profiles by LocalContext.current.graph.profiles.profiles.collectAsState()
+    val graph = LocalContext.current.graph
+    val profiles by graph.profiles.profiles.collectAsState()
+    // Two profiles may share a name (yours and a divergent one assigned on the server).
+    val divergent = remember(profiles) { graph.profiles.divergentIds(profiles) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(wifi?.let { "Use \"${it.ssid}\" in which profile?" } ?: "Which microBOX profile?") },
+        title = {
+            Text(
+                wifi?.let { tr("Use \"${it.ssid}\" in which profile?", "\"${it.ssid}\" in welchem Profil verwenden?") }
+                    ?: tr("Which microBOX profile?", "Welches microBOX-Profil?"),
+            )
+        },
         text = {
             if (profiles.isEmpty()) {
-                Text("No profiles on the phone. Create one in Profiles first.")
+                Text(tr("No profiles on the phone. Create one in Profiles first.", "Keine Profile auf dem Handy. Lege zuerst unter Profile eines an."))
             } else {
                 LazyColumn {
                     items(profiles, key = { it.id }) { p ->
@@ -78,22 +89,37 @@ fun ProfilePickerDialog(wifi: RouterWifi?, onDismiss: () -> Unit, onPick: (Profi
                                 }
                                 .padding(vertical = 10.dp),
                         ) {
-                            Text(p.name, style = MaterialTheme.typography.bodyLarge, fontWeight = if (linked) FontWeight.Bold else null)
+                            Text(
+                                p.pickerLabel(p.id in divergent),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (linked) FontWeight.Bold else null,
+                            )
                             Text(
                                 when {
-                                    linked -> "uses this Wi-Fi already (tap to update the password)"
-                                    ssid == null -> "no Wi-Fi set"
-                                    else -> "now: $ssid"
+                                    linked -> tr("uses this Wi-Fi already (tap to update the password)", "nutzt dieses WLAN schon (tippen, um das Passwort zu aktualisieren)")
+                                    ssid == null -> tr("no Wi-Fi set", "kein WLAN gesetzt")
+                                    else -> tr("now: $ssid", "jetzt: $ssid")
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            if (p.assigned != null) {
+                                // Linking changes the config: the server copy becomes the phone's own profile.
+                                Text(
+                                    tr(
+                                        "assigned on the server – linking makes it your own profile",
+                                        "auf dem Server zugewiesen – das Verknüpfen macht es zu deinem eigenen Profil",
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = StatusColors.warn,
+                                )
+                            }
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel", "Abbrechen")) } },
     )
 }
 
@@ -102,10 +128,15 @@ fun ProfilePickerDialog(wifi: RouterWifi?, onDismiss: () -> Unit, onPick: (Profi
 fun RouterPickerDialog(routers: List<RouterWifi>, currentSsid: String?, onDismiss: () -> Unit, onPick: (RouterWifi) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Wi-Fi from which router?") },
+        title = { Text(tr("Wi-Fi from which router?", "WLAN von welchem Router?")) },
         text = {
             if (routers.isEmpty()) {
-                Text("No router with a known Wi-Fi on the phone. Scan a router in Routers first.")
+                Text(
+                    tr(
+                        "No router with a known Wi-Fi on the phone. Scan a router in Routers first.",
+                        "Kein Router mit bekanntem WLAN auf dem Handy. Scanne zuerst unter Router einen Router.",
+                    ),
+                )
             } else {
                 LazyColumn {
                     items(routers, key = { it.serial }) { r ->
@@ -121,8 +152,9 @@ fun RouterPickerDialog(routers: List<RouterWifi>, currentSsid: String?, onDismis
                         ) {
                             Text(r.ssid, style = MaterialTheme.typography.bodyLarge, fontWeight = if (linked) FontWeight.Bold else null)
                             Text(
-                                r.label + (if (r.factory) " · factory Wi-Fi" else "") + (if (r.key == null) " · open" else "") +
-                                    (if (linked) " · used now" else ""),
+                                r.label + (if (r.factory) " · " + tr("factory Wi-Fi", "Werks-WLAN") else "") +
+                                    (if (r.key == null) " · " + tr("open", "offen") else "") +
+                                    (if (linked) " · " + tr("used now", "aktuell verwendet") else ""),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -131,6 +163,6 @@ fun RouterPickerDialog(routers: List<RouterWifi>, currentSsid: String?, onDismis
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel", "Abbrechen")) } },
     )
 }

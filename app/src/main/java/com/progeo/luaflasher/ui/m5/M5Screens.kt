@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.progeo.core.ui.MessageCard
+import com.progeo.lang.tr
 import com.progeo.core.ui.Section
 import com.progeo.core.ui.theme.StatusColors
 import com.progeo.luaflasher.core.m5.M5Config
@@ -100,16 +101,18 @@ fun M5ProfileScreen(id: String, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text(profile?.name?.let { "M5 · $it" } ?: "M5 profile") },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+            title = { Text(profile?.name?.let { "M5 · $it" } ?: tr("M5 profile", "M5-Profil")) },
+            navigationIcon = {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back", "Zurück")) }
+            },
             actions = {
                 IconButton(onClick = { confirmDelete = true }, enabled = profile != null && !session.running) {
-                    Icon(Icons.Default.Delete, contentDescription = "Delete")
+                    Icon(Icons.Default.Delete, contentDescription = tr("Delete", "Löschen"))
                 }
             },
         )
         if (profile == null) {
-            Text("The profile is gone.", Modifier.padding(16.dp))
+            Text(tr("The profile is gone.", "Das Profil ist nicht mehr da."), Modifier.padding(16.dp))
             return@Column
         }
         Column(
@@ -121,13 +124,18 @@ fun M5ProfileScreen(id: String, onBack: () -> Unit) {
         ) {
             Section("config.py") {
                 Text(
-                    (if (profile.source == M5Source.QR) "From the config QR code" else "Read from the M5") +
+                    (if (profile.source == M5Source.QR) tr("From the config QR code", "Vom Konfigurations-QR-Code") else tr("Read from the M5", "Vom M5 gelesen")) +
                         " · ${profile.savedAt.take(16).replace('T', ' ')}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
                 val problems = profile.config.problems()
-                if (problems.isNotEmpty()) MessageCard("The M5 would not start with this config: ${problems.joinToString("; ")}")
+                if (problems.isNotEmpty()) {
+                    MessageCard(
+                        tr("The M5 would not start with this config", "Der M5 würde mit dieser Konfiguration nicht starten") +
+                            ": ${problems.joinToString("; ")}",
+                    )
+                }
                 SelectionContainer {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         for ((name, value) in profile.config.values) {
@@ -140,16 +148,30 @@ fun M5ProfileScreen(id: String, onBack: () -> Unit) {
                 TextButton(onClick = { showSecrets = !showSecrets }) {
                     Icon(if (showSecrets) Icons.Default.VisibilityOff else Icons.Default.Visibility, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (showSecrets) "Hide token" else "Show token")
+                    Text(if (showSecrets) tr("Hide token", "Token verbergen") else tr("Show token", "Token anzeigen"))
                 }
             }
 
-            Section("Firmware (channel mstack)") {
+            Section(tr("Firmware (channel mstack)", "Firmware (Kanal mstack)")) {
                 when {
-                    firmware.appTooOld -> MessageCard("The M5 releases need a newer version of this app. Update the app.")
-                    firmware.notPublished -> Text("No M5 firmware is released yet.", style = MaterialTheme.typography.bodySmall)
+                    firmware.appTooOld -> MessageCard(
+                        tr(
+                            "The M5 releases need a newer version of this app. Update the app.",
+                            "Die M5-Releases brauchen eine neuere Version dieser App. Aktualisiere die App.",
+                        ),
+                    )
+                    firmware.notPublished -> Text(
+                        tr("No M5 firmware is released yet.", "Noch keine M5-Firmware veröffentlicht."),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                     channel == null && firmware.downloaded.isEmpty() ->
-                        Text("No release list yet. Connect to the internet and sync.", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            tr(
+                                "No release list yet. Connect to the internet and sync.",
+                                "Noch keine Release-Liste. Verbinde dich mit dem Internet und synchronisiere.",
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                 }
                 val entries = channel?.bundles.orEmpty()
                 for (entry in entries) {
@@ -164,11 +186,11 @@ fun M5ProfileScreen(id: String, onBack: () -> Unit) {
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "FW ${entry.firmware}" + if (entry.id == channel?.latest) " (latest)" else "",
+                                "FW ${entry.firmware}" + if (entry.id == channel?.latest) tr(" (latest)", " (neueste)") else "",
                                 style = MaterialTheme.typography.titleSmall,
                             )
                             Text(
-                                if (here) "on the phone" else "not downloaded",
+                                if (here) tr("on the phone", "auf dem Handy") else tr("not downloaded", "nicht heruntergeladen"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (here) StatusColors.ok else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -177,36 +199,59 @@ fun M5ProfileScreen(id: String, onBack: () -> Unit) {
                             TextButton(
                                 onClick = { scope.launch { graph.m5Firmware.download(graph.settings.current().baseUrl, entry) } },
                                 enabled = firmware.downloading == null,
-                            ) { Text("Download") }
+                            ) { Text(tr("Download", "Herunterladen")) }
                         }
                     }
                 }
                 firmware.downloading?.let {
-                    Text("Downloading $it", style = MaterialTheme.typography.bodySmall)
+                    Text(tr("Downloading $it", "Lade $it herunter"), style = MaterialTheme.typography.bodySmall)
                     LinearProgressIndicator(progress = { firmware.progress }, modifier = Modifier.fillMaxWidth())
                 }
                 firmware.error?.let { MessageCard(it) }
-                OutlinedButton(onClick = { scope.launch { graph.syncM5() } }, enabled = !firmware.running) { Text("Check for releases") }
+                OutlinedButton(onClick = { scope.launch { graph.syncM5() } }, enabled = !firmware.running) {
+                    Text(tr("Check for releases", "Nach Releases suchen"))
+                }
             }
 
-            Section("Connected M5 (USB)") {
+            Section(tr("Connected M5 (USB)", "Angeschlossener M5 (USB)")) {
                 Text(
-                    "Connect the M5 with a USB-C data cable through the OTG adapter. It keeps running until the app " +
-                        "stops it for the transfer and restarts afterwards. Measurements pause for about a minute.",
+                    tr(
+                        "Connect the M5 with a USB-C data cable through the OTG adapter. It keeps running until the app " +
+                            "stops it for the transfer and restarts afterwards. Measurements pause for about a minute.",
+                        "Schließe den M5 mit einem USB-C-Datenkabel über den OTG-Adapter an. Er läuft weiter, bis die App ihn " +
+                            "für die Übertragung anhält und danach neu startet. Die Messungen pausieren etwa eine Minute.",
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text(
-                    devices.firstOrNull()?.let { "Adapter: ${it.label}" } ?: "No USB device found. Use an OTG adapter and a data cable.",
+                    devices.firstOrNull()?.let { "Adapter: ${it.label}" } ?: tr(
+                        "No USB device found. Use an OTG adapter and a data cable.",
+                        "Kein USB-Gerät gefunden. Verwende einen OTG-Adapter und ein Datenkabel.",
+                    ),
                     color = if (devices.isEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                 )
-                CheckRow("Write config.py for ${profile.name}", writeConfig, !session.running) { writeConfig = it }
                 CheckRow(
-                    "Update the firmware" + (bundleId?.let { " to ${it.removePrefix("m5-ain4-mpy-")}" } ?: ""),
+                    tr("Write config.py for ${profile.name}", "config.py für ${profile.name} schreiben"),
+                    writeConfig,
+                    !session.running,
+                ) { writeConfig = it }
+                CheckRow(
+                    bundleId?.let { id ->
+                        val version = id.removePrefix("m5-ain4-mpy-")
+                        tr("Update the firmware to $version", "Firmware auf $version aktualisieren")
+                    } ?: tr("Update the firmware", "Firmware aktualisieren"),
                     updateFirmware && bundleId != null,
                     !session.running && bundleId != null && bundleId in firmware.downloaded,
                 ) { updateFirmware = it }
                 if (updateFirmware) {
-                    CheckRow("Start the firmware at boot (first install on a new M5)", autostart, !session.running) { autostart = it }
+                    CheckRow(
+                        tr(
+                            "Start the firmware at boot (first install on a new M5)",
+                            "Firmware beim Booten starten (Erstinstallation auf einem neuen M5)",
+                        ),
+                        autostart,
+                        !session.running,
+                    ) { autostart = it }
                 }
                 val job = M5Job(
                     profileId = profile.id.takeIf { writeConfig },
@@ -217,7 +262,7 @@ fun M5ProfileScreen(id: String, onBack: () -> Unit) {
                     onClick = { graph.m5.start(job) },
                     enabled = !session.running && devices.isNotEmpty() && !job.readOnly && profile.config.problems().isEmpty(),
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Start") }
+                ) { Text(tr("Start", "Starten")) }
                 SessionProgress(session)
             }
         }
@@ -226,25 +271,38 @@ fun M5ProfileScreen(id: String, onBack: () -> Unit) {
     session.otherDevice?.let { (onDevice, wanted) ->
         AlertDialog(
             onDismissRequest = { graph.m5.clear() },
-            title = { Text("Another device") },
+            title = { Text(tr("Another device", "Anderes Gerät")) },
             text = {
                 Text(
-                    "This M5 is configured as $onDevice, the profile is for $wanted. Overwrite its config.py? " +
-                        "The current config.py is kept on the phone as profile $onDevice.",
+                    tr(
+                        "This M5 is configured as $onDevice, the profile is for $wanted. Overwrite its config.py? " +
+                            "The current config.py is kept on the phone as profile $onDevice.",
+                        "Dieser M5 ist als $onDevice konfiguriert, das Profil ist für $wanted. Seine config.py überschreiben? " +
+                            "Die aktuelle config.py bleibt als Profil $onDevice auf dem Handy erhalten.",
+                    ),
                 )
             },
             confirmButton = {
-                TextButton(onClick = { session.lastJob?.let { graph.m5.start(it.copy(overwriteOtherDevice = true)) } }) { Text("Overwrite") }
+                TextButton(onClick = { session.lastJob?.let { graph.m5.start(it.copy(overwriteOtherDevice = true)) } }) {
+                    Text(tr("Overwrite", "Überschreiben"))
+                }
             },
-            dismissButton = { TextButton(onClick = { graph.m5.clear() }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { graph.m5.clear() }) { Text(tr("Cancel", "Abbrechen")) } },
         )
     }
 
     if (confirmDelete && profile != null) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete ${profile.name}?") },
-            text = { Text("The profile is removed from this phone. The M5 keeps its config.py.") },
+            title = { Text(tr("Delete ${profile.name}?", "${profile.name} löschen?")) },
+            text = {
+                Text(
+                    tr(
+                        "The profile is removed from this phone. The M5 keeps its config.py.",
+                        "Das Profil wird von diesem Handy entfernt. Der M5 behält seine config.py.",
+                    ),
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
@@ -253,9 +311,9 @@ fun M5ProfileScreen(id: String, onBack: () -> Unit) {
                         runCatching { graph.m5Profiles.delete(profile.id) }
                         onBack()
                     }
-                }) { Text("Delete") }
+                }) { Text(tr("Delete", "Löschen")) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Cancel", "Abbrechen")) } },
         )
     }
 }
@@ -276,8 +334,10 @@ fun M5ReadScreen(onBack: () -> Unit, onSaved: (String) -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text("Read from M5Stack") },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+            title = { Text(tr("Read from M5Stack", "Vom M5Stack lesen")) },
+            navigationIcon = {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back", "Zurück")) }
+            },
         )
         Column(
             Modifier
@@ -286,22 +346,30 @@ fun M5ReadScreen(onBack: () -> Unit, onSaved: (String) -> Unit) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Section("Connected M5 (USB)") {
+            Section(tr("Connected M5 (USB)", "Angeschlossener M5 (USB)")) {
                 Text(
-                    "Connect the M5 (CoreS3 with the ProGeo MicroPython firmware) with a USB-C data cable through the OTG adapter. " +
-                        "The app stops the firmware for a moment, reads config.py and the firmware version, saves the config " +
-                        "as a profile named after the device hash and restarts the M5.",
+                    tr(
+                        "Connect the M5 (CoreS3 with the ProGeo MicroPython firmware) with a USB-C data cable through the OTG adapter. " +
+                            "The app stops the firmware for a moment, reads config.py and the firmware version, saves the config " +
+                            "as a profile named after the device hash and restarts the M5.",
+                        "Schließe den M5 (CoreS3 mit der ProGeo-MicroPython-Firmware) mit einem USB-C-Datenkabel über den OTG-Adapter an. " +
+                            "Die App hält die Firmware kurz an, liest config.py und die Firmware-Version, speichert die Konfiguration " +
+                            "als Profil, benannt nach dem Device-Hash, und startet den M5 neu.",
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text(
-                    devices.firstOrNull()?.let { "Adapter: ${it.label}" } ?: "No USB device found. Use an OTG adapter and a data cable.",
+                    devices.firstOrNull()?.let { "Adapter: ${it.label}" } ?: tr(
+                        "No USB device found. Use an OTG adapter and a data cable.",
+                        "Kein USB-Gerät gefunden. Verwende einen OTG-Adapter und ein Datenkabel.",
+                    ),
                     color = if (devices.isEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                 )
                 Button(
                     onClick = { graph.m5.start(M5Job()) },
                     enabled = !session.running && devices.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Read config.py from the M5") }
+                ) { Text(tr("Read config.py from the M5", "config.py vom M5 lesen")) }
                 SessionProgress(session)
             }
         }
@@ -328,14 +396,15 @@ private fun SessionProgress(session: M5SessionState) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(24.dp))
             Spacer(Modifier.width(12.dp))
-            Text(session.step?.label?.let { "$it…" } ?: "Starting…")
+            Text(session.step?.label?.let { "$it…" } ?: tr("Starting…", "Wird gestartet…"))
         }
         session.progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
     }
     session.device?.let { d ->
         Text(
-            "On the M5: firmware ${d.firmware ?: "not installed"} · config.py ${d.deviceHash ?: if (d.configText == null) "missing" else "unreadable"}" +
-                " · start at boot ${if (d.autostart) "on" else "off"}",
+            tr("On the M5: firmware", "Auf dem M5: Firmware") + " ${d.firmware ?: tr("not installed", "nicht installiert")} · config.py " +
+                (d.deviceHash ?: if (d.configText == null) tr("missing", "fehlt") else tr("unreadable", "unlesbar")) +
+                " · " + tr("start at boot", "Start beim Booten") + " " + if (d.autostart) tr("on", "an") else tr("off", "aus"),
             style = MaterialTheme.typography.bodySmall,
         )
     }
@@ -349,7 +418,7 @@ private fun SessionProgress(session: M5SessionState) {
     if (session.otherDevice == null) session.error?.let { MessageCard(it) }
     if (session.log.isNotEmpty()) {
         var open by remember { mutableStateOf(false) }
-        TextButton(onClick = { open = !open }) { Text(if (open) "Hide log" else "Show log") }
+        TextButton(onClick = { open = !open }) { Text(if (open) tr("Hide log", "Log verbergen") else tr("Show log", "Log anzeigen")) }
         if (open) {
             SelectionContainer {
                 Text(session.log.joinToString("\n"), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)

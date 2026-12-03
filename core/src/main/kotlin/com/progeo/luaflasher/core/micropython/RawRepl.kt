@@ -1,21 +1,33 @@
 package com.progeo.luaflasher.core.micropython
 
+import com.progeo.lang.tr
 import com.progeo.luaflasher.core.FlasherException
 import com.progeo.luaflasher.core.io.SerialPort
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
 class NoReplException : FlasherException(
-    "The M5 does not answer on USB. Check the cable (data, not charge-only), wait until the M5 has started, then retry.",
+    tr(
+        "The M5 does not answer on USB. Check the cable (data, not charge-only), wait until the M5 has started, " +
+            "then retry.",
+        "Der M5 antwortet nicht über USB. Prüf das Kabel (Datenkabel, kein reines Ladekabel), warte, bis der M5 " +
+            "gestartet ist, und versuch es dann erneut.",
+    ),
 )
 
 class ReplTimeoutException(what: String) : FlasherException(
-    "The M5 stopped answering. Check the cable, then retry; the update can be repeated safely.",
+    tr(
+        "The M5 stopped answering. Check the cable, then retry; the update can be repeated safely.",
+        "Der M5 antwortet nicht mehr. Prüf das Kabel und versuch es dann erneut; das Update kann gefahrlos " +
+            "wiederholt werden.",
+    ),
     "Timeout: $what",
 )
 
 class MicroPythonException(code: String, val error: String) : FlasherException(
-    "The M5 reported an error: ${error.lines().lastOrNull { it.isNotBlank() }?.trim() ?: error}",
+    (error.lines().lastOrNull { it.isNotBlank() }?.trim() ?: error).let {
+        tr("The M5 reported an error: $it", "Der M5 meldet einen Fehler: $it")
+    },
     "MicroPython error for ${code.take(120)}: $error",
 )
 

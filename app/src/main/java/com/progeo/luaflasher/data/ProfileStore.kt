@@ -1,6 +1,7 @@
 package com.progeo.luaflasher.data
 
 import com.progeo.core.security.SecretCipher
+import com.progeo.lang.tr
 import com.progeo.luaflasher.core.bundle.BundleFormat
 import com.progeo.luaflasher.core.config.DeviceConfigBuilder
 import com.progeo.luaflasher.core.config.FieldKind
@@ -31,9 +32,20 @@ data class Profile(
     val config: JsonObject = JsonObject(emptyMap()),
     /** When the config was read from a board over USB (ISO time), if it was. */
     val boardReadAt: String? = null,
+    /** Set while this is the unchanged copy of a profile assigned on the server ([AssignedSync]). */
+    val assigned: AssignedRef? = null,
 ) {
     val deviceHash: String?
         get() = (LuaJson.get(config, DeviceConfigBuilder.DEVICE_HASH) as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+
+    fun entry() = LocalEntry(id, name, config, assigned)
+
+    /** The name in pickers: a server copy says so (two profiles may share a name). */
+    fun pickerLabel(divergent: Boolean): String = when {
+        assigned == null -> name
+        divergent -> "$name (" + tr("assigned v${assigned.version} · divergent", "zugewiesen v${assigned.version} · abweichend") + ")"
+        else -> "$name (" + tr("assigned v${assigned.version}", "zugewiesen v${assigned.version}") + ")"
+    }
 }
 
 /**
@@ -55,6 +67,7 @@ class ProfileStore(
         /** base64(iv + AES-GCM(config JSON)) */
         val config: String? = null,
         val boardReadAt: String? = null,
+        val assigned: AssignedRef? = null,
         // format 1: dotted paths, secrets separately
         val values: Map<String, String> = emptyMap(),
         val secrets: Map<String, String> = emptyMap(),
@@ -82,7 +95,7 @@ class ProfileStore(
                 stored.profiles.map { p ->
                     val config = p.config?.let { BundleFormat.json.decodeFromString<JsonObject>(cipher.decrypt(it)) }
                         ?: fromDotted(p.values + p.secrets.mapValues { (_, v) -> cipher.decrypt(v) }, kindOf)
-                    Profile(p.id, p.name, config, p.boardReadAt)
+                    Profile(p.id, p.name, config, p.boardReadAt, p.assigned)
                 }.sortedBy { it.name.lowercase() }
             } else {
                 emptyList()
@@ -93,9 +106,56 @@ class ProfileStore(
         }
     }
 
-    suspend fun save(profile: Profile) = write { list -> list.filter { it.id != profile.id } + profile }
+    /**
+     * Saves [profile]. A server copy ([Profile.assigned]) stays one only while name and config are
+     * the server's: changed on the phone, it becomes the phone's own profile, which a later check
+     * of the assignments never overwrites ([AssignedMerge]).
+     */
+    suspend fun save(profile: Profile) = write { list ->
+        val old = list.firstOrNull { it.id == profile.id }
+        val kept = when {
+            old?.assigned == null -> profile.copy(assigned = null)
+            old.name == profile.name && old.config == profile.config -> profile.copy(assigned = old.assigned)
+            else -> profile.copy(assigned = null)
+        }
+        list.filter { it.id != profile.id } + kept
+    }
 
     suspend fun delete(id: String) = write { list -> list.filter { it.id != id } }
+
+    /** The server copies that differ from a profile of the same name on the phone. */
+    fun divergentIds(list: List<Profile> = _profiles.value): Set<String> = AssignedMerge.divergentIds(list.map { it.entry() })
+
+    /**
+     * Brings the profiles assigned on the server ([remote]) to the phone, by [AssignedMerge]'s
+     * rule: nothing the phone has is overwritten. Planned and written under the store's lock.
+     */
+    suspend fun applyAssigned(remote: List<RemoteEntry<JsonObject>>): MergeSummary {
+        var summary = MergeSummary()
+        val now = java.time.OffsetDateTime.now().withNano(0).toString()
+        write { list ->
+            val steps = AssignedMerge.plan(list.map { it.entry() }, remote) { UUID.randomUUID().toString() }
+            summary = AssignedMerge.summary(steps)
+            var updated = list
+            for (step in steps) {
+                updated = when (step) {
+                    is MergeStep.Add -> updated + step.remote.toProfile(step.localId, now)
+                    is MergeStep.Update -> updated.map { if (it.id == step.localId) step.remote.toProfile(it.id, now, it.boardReadAt) else it }
+                    is MergeStep.Remove -> updated.filter { it.id != step.localId }
+                }
+            }
+            updated
+        }
+        return summary
+    }
+
+    private fun RemoteEntry<JsonObject>.toProfile(id: String, now: String, boardReadAt: String? = null) = Profile(
+        id = id,
+        name = name,
+        config = content,
+        boardReadAt = boardReadAt,
+        assigned = AssignedRef(serverId, version, updatedAt, updatedBy, loadedAt = now),
+    )
 
     /** Restore: adds the profiles whose id is not on the phone; returns how many. */
     suspend fun addMissing(incoming: List<Profile>): Int {
@@ -110,14 +170,15 @@ class ProfileStore(
     }
 
     /**
-     * Stores a config read from a board over USB, named after its device hash. A profile with
-     * that name is updated in place.
+     * Stores a config read from a board over USB, named after its device hash. The phone's own
+     * profile with that name is updated in place; a server copy of that name is left as it is
+     * (then the read profile is new, and the server copy shows as divergent if it differs).
      */
     suspend fun saveFromBoard(config: JsonObject): Profile {
         val hash = (LuaJson.get(config, DeviceConfigBuilder.DEVICE_HASH) as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
         val now = java.time.OffsetDateTime.now().withNano(0).toString()
         val name = hash ?: "board $now"
-        val existing = _profiles.value.firstOrNull { it.name == name }
+        val existing = _profiles.value.firstOrNull { it.name == name && it.assigned == null }
         val profile = Profile(id = existing?.id ?: UUID.randomUUID().toString(), name = name, config = config, boardReadAt = now)
         save(profile)
         return profile
@@ -134,6 +195,7 @@ class ProfileStore(
                         name = p.name,
                         config = cipher.encrypt(BundleFormat.json.encodeToString(JsonObject.serializer(), p.config)),
                         boardReadAt = p.boardReadAt,
+                        assigned = p.assigned,
                     )
                 },
             )

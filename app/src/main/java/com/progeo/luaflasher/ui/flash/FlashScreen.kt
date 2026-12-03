@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.progeo.core.qr.CodeFormat
+import com.progeo.lang.tr
 import com.progeo.core.qr.CodeScanDialog
 import com.progeo.luaflasher.core.FlasherException
 import com.progeo.luaflasher.core.config.DeviceConfigBuilder
@@ -106,10 +107,10 @@ fun FlashScreen(profileId: String? = null, onClose: () -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text(if (state == FlashState.Idle) "Flash a board" else "Flashing") },
+            title = { Text(if (state == FlashState.Idle) tr("Flash a board", "Board flashen") else tr("Flashing", "Flashen")) },
             navigationIcon = {
                 IconButton(onClick = onClose, enabled = !state.isWorking) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back", "Zurück"))
                 }
             },
         )
@@ -129,6 +130,8 @@ private fun SetupContent(vm: FlashSetupViewModel) {
     val scope = rememberCoroutineScope()
     val bundles by graph.bundles.bundles.collectAsState()
     val profiles by graph.profiles.profiles.collectAsState()
+    // Two profiles may share a name (yours and a divergent one assigned on the server).
+    val divergent = remember(profiles) { graph.profiles.divergentIds(profiles) }
     val settings by graph.settings.settings.collectAsState(AppSettings())
     val devices by graph.usb.devices.collectAsState()
     val routers by graph.routerStore.routers.collectAsState()
@@ -158,37 +161,61 @@ private fun SetupContent(vm: FlashSetupViewModel) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (usable.isEmpty()) {
-            MessageCard("No verified bundle on the phone. Sync while online first.")
+            MessageCard(
+                tr(
+                    "No verified bundle on the phone. Sync while online first.",
+                    "Kein geprüftes Bundle auf dem Handy. Synchronisiere zuerst online.",
+                ),
+            )
             return@Column
         }
 
         Section("Bundle") {
             Dropdown(
                 label = "Release",
-                options = usable.map { it.id to "${it.release} · fw ${it.firmware}${if (it.signed) "" else " · UNSIGNED"}" },
+                options = usable.map { it.id to "${it.release} · fw ${it.firmware}${if (it.signed) "" else " · " + tr("UNSIGNED", "UNSIGNIERT")}" },
                 selected = vm.bundleId,
                 onSelect = { vm.bundleId = it },
             )
-            if (selectedBundle?.signed == false) Text("Unsigned developer bundle", color = MaterialTheme.colorScheme.error)
+            if (selectedBundle?.signed == false) Text(tr("Unsigned developer bundle", "Unsigniertes Entwickler-Bundle"), color = MaterialTheme.colorScheme.error)
         }
 
-        Section("Device") {
+        Section(tr("Device", "Gerät")) {
             Dropdown(
-                label = "Profile",
-                options = listOf<Pair<String?, String>>(null to "(no profile: template defaults only)") + profiles.map { it.id to it.name },
+                label = tr("Profile", "Profil"),
+                options = listOf<Pair<String?, String>>(
+                    null to tr("(no profile: template defaults only)", "(kein Profil: nur Vorgaben der Vorlage)"),
+                ) +
+                    profiles.map { it.id to it.pickerLabel(it.id in divergent) },
                 selected = vm.profileId,
                 onSelect = { id -> vm.selectProfile(profiles.firstOrNull { it.id == id }) },
             )
             OutlinedTextField(
                 value = vm.deviceHash,
                 onValueChange = { vm.deviceHash = it.trim() },
-                label = { Text("Device hash") },
-                supportingText = { Text(if (vm.profileId != null) "Taken from the profile; change it to flash the config onto another board." else "From the label on the board; scan its QR code or type it.") },
+                label = { Text(tr("Device hash", "Device-Hash")) },
+                supportingText = {
+                    Text(
+                        if (vm.profileId != null) {
+                            tr(
+                                "Taken from the profile; change it to flash the config onto another board.",
+                                "Aus dem Profil übernommen; ändere ihn, um die Konfiguration auf ein anderes Board zu flashen.",
+                            )
+                        } else {
+                            tr(
+                                "From the label on the board; scan its QR code or type it.",
+                                "Vom Etikett auf dem Board; scanne seinen QR-Code oder tippe ihn ein.",
+                            )
+                        },
+                    )
+                },
                 singleLine = true,
                 isError = vm.deviceHash.isBlank(),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
                 trailingIcon = {
-                    IconButton(onClick = { scanning = true }) { Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan the label") }
+                    IconButton(onClick = { scanning = true }) {
+                        Icon(Icons.Default.QrCodeScanner, contentDescription = tr("Scan the label", "Etikett scannen"))
+                    }
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -200,28 +227,63 @@ private fun SetupContent(vm: FlashSetupViewModel) {
                         vm.deviceHash = extractHash(it)
                         scanning = false
                     },
-                    title = "Scan the label",
-                    hint = "Hold the QR code or barcode on the board inside the frame.",
+                    title = tr("Scan the label", "Etikett scannen"),
+                    hint = tr(
+                        "Hold the QR code or barcode on the board inside the frame.",
+                        "Halte den QR-Code oder Barcode auf dem Board in den Rahmen.",
+                    ),
                     formats = CodeFormat.LABELS,
                 )
             }
         }
 
-        Section("Mode") {
-            ModeOption(InstallMode.FULL, vm, "Full install", "Firmware + files, filesystem formatted. Needs the boot jumper.")
-            ModeOption(InstallMode.UPDATE, vm, "Update", "Files only, if the board already runs firmware ${selectedBundle?.firmware ?: ""}.")
-            ModeOption(InstallMode.CONFIG_ONLY, vm, "Config only", "Only config/device_config.lua, e.g. a new device hash or token.")
-            CheckRow(vm.keepWifi, { vm.keepWifi = it }, "Keep Wi-Fi credentials from the setup portal")
+        Section(tr("Mode", "Modus")) {
+            ModeOption(
+                InstallMode.FULL,
+                vm,
+                tr("Full install", "Vollinstallation"),
+                tr(
+                    "Firmware + files, filesystem formatted. Needs the boot jumper.",
+                    "Firmware + Dateien, Dateisystem formatiert. Braucht den Boot-Jumper.",
+                ),
+            )
+            ModeOption(
+                InstallMode.UPDATE,
+                vm,
+                tr("Update", "Update"),
+                tr(
+                    "Files only, if the board already runs firmware ${selectedBundle?.firmware ?: ""}.",
+                    "Nur Dateien, wenn auf dem Board schon Firmware ${selectedBundle?.firmware ?: ""} läuft.",
+                ),
+            )
+            ModeOption(
+                InstallMode.CONFIG_ONLY,
+                vm,
+                tr("Config only", "Nur Konfiguration"),
+                tr(
+                    "Only config/device_config.lua, e.g. a new device hash or token.",
+                    "Nur config/device_config.lua, z. B. ein neuer Device-Hash oder Token.",
+                ),
+            )
+            CheckRow(
+                vm.keepWifi,
+                { vm.keepWifi = it },
+                tr("Keep Wi-Fi credentials from the setup portal", "WLAN-Zugangsdaten aus dem Einrichtungsportal behalten"),
+            )
             if (vm.mode == InstallMode.UPDATE) {
-                CheckRow(vm.ignoreFirmwareMismatch, { vm.ignoreFirmwareMismatch = it }, "Expert: update even if fw.version differs")
+                CheckRow(
+                    vm.ignoreFirmwareMismatch,
+                    { vm.ignoreFirmwareMismatch = it },
+                    tr("Expert: update even if fw.version differs", "Experte: auch aktualisieren, wenn fw.version abweicht"),
+                )
             }
         }
 
-        Section("Device config") {
+        Section(tr("Device config", "Gerätekonfiguration")) {
             val template = vm.template
             val config = vm.config(graph)
             if (template == null || config == null) {
-                Text("Loading the bundle's config template…", style = MaterialTheme.typography.bodySmall)
+                Text(tr("Loading the bundle's config template…", "Konfigurationsvorlage des Bundles wird geladen…"), style = MaterialTheme.typography.bodySmall)
             } else {
                 // Changes apply to this flash only; the stored profile stays as it is.
                 ConfigSectionCards(
@@ -230,14 +292,17 @@ private fun SetupContent(vm: FlashSetupViewModel) {
                     issues = issues,
                     onSetSection = vm::setSection,
                     hiddenPaths = setOf(DeviceConfigBuilder.DEVICE_HASH),
-                    hiddenNote = "The device hash is set above.",
+                    hiddenNote = tr("The device hash is set above.", "Der Device-Hash wird oben gesetzt."),
                     routerWifis = routerWifis,
                 )
             }
         }
 
         Text(
-            devices.firstOrNull()?.let { "Adapter: ${it.label}" } ?: "No USB serial adapter found. Use an OTG adapter and a data cable.",
+            devices.firstOrNull()?.let { "Adapter: ${it.label}" } ?: tr(
+                "No USB serial adapter found. Use an OTG adapter and a data cable.",
+                "Kein USB-Seriell-Adapter gefunden. Verwende einen OTG-Adapter und ein Datenkabel.",
+            ),
             color = if (devices.isEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
         )
         vm.error?.let { MessageCard(it) }
@@ -261,7 +326,7 @@ private fun SetupContent(vm: FlashSetupViewModel) {
             enabled = !vm.starting && vm.bundleId != null && vm.template != null &&
                 errors.isEmpty() && vm.deviceHash.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("Start") }
+        ) { Text(tr("Start", "Starten")) }
     }
 }
 
@@ -338,48 +403,80 @@ private fun WizardContent(state: FlashState, setup: FlashSetupViewModel, onClose
     ) {
         when (state) {
             FlashState.AwaitBootMode -> {
-                StepHeader("Step 1 · Bootloader mode")
+                StepHeader(tr("Step 1 · Bootloader mode", "Schritt 1 · Bootloader-Modus"))
                 BoardIllustration(jumperSet = true)
-                Text("1. Set the boot jumper (GPIO0 to GND).\n2. Press RST.\n3. Tap Continue right away.", style = MaterialTheme.typography.bodyLarge)
-                Text("The board needs its own power supply; the phone does not power it.", style = MaterialTheme.typography.bodySmall)
-                Button(onClick = { session.proceed() }, modifier = Modifier.fillMaxWidth()) { Text("Continue") }
-                OutlinedButton(onClick = { session.cancel() }, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
+                Text(
+                    tr(
+                        "1. Set the boot jumper (GPIO0 to GND).\n2. Press RST.\n3. Tap Continue right away.",
+                        "1. Boot-Jumper setzen (GPIO0 auf GND).\n2. RST drücken.\n3. Sofort auf Weiter tippen.",
+                    ),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    tr(
+                        "The board needs its own power supply; the phone does not power it.",
+                        "Das Board braucht eine eigene Stromversorgung; das Handy versorgt es nicht.",
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Button(onClick = { session.proceed() }, modifier = Modifier.fillMaxWidth()) { Text(tr("Continue", "Weiter")) }
+                OutlinedButton(onClick = { session.cancel() }, modifier = Modifier.fillMaxWidth()) { Text(tr("Cancel", "Abbrechen")) }
             }
             FlashState.Syncing -> {
-                StepHeader("Step 1 · Connecting")
+                StepHeader(tr("Step 1 · Connecting", "Schritt 1 · Verbinden"))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(32.dp))
                     Spacer(Modifier.width(16.dp))
-                    Text("Talking to the ESP8266 bootloader…")
+                    Text(tr("Talking to the ESP8266 bootloader…", "Verbindung mit dem ESP8266-Bootloader…"))
                 }
             }
             is FlashState.Writing -> {
-                StepHeader("Step 2 · Writing firmware")
+                StepHeader(tr("Step 2 · Writing firmware", "Schritt 2 · Firmware schreiben"))
                 Text(state.chip, style = MaterialTheme.typography.titleMedium)
                 val p = state.progress
                 LinearProgressIndicator(progress = { p?.fraction ?: 0f }, modifier = Modifier.fillMaxWidth())
                 Text(
-                    if (p == null) "Erasing…" else "${(p.fraction * 100).toInt()} % · ${p.segment}" + (p.etaSeconds?.let { " · about ${it}s left" } ?: ""),
+                    if (p == null) {
+                        tr("Erasing…", "Wird gelöscht…")
+                    } else {
+                        "${(p.fraction * 100).toInt()} % · ${p.segment}" +
+                            (p.etaSeconds?.let { tr(" · about ${it}s left", " · noch etwa ${it} s") } ?: "")
+                    },
                 )
-                Text("Do not unplug the cable. Takes about a minute.", style = MaterialTheme.typography.bodySmall)
+                Text(tr("Do not unplug the cable. Takes about a minute.", "Kabel nicht abziehen. Dauert etwa eine Minute."), style = MaterialTheme.typography.bodySmall)
             }
             is FlashState.AwaitNormalMode -> {
                 val full = setup.mode == InstallMode.FULL
-                StepHeader(if (full) "Step 3 · Normal mode" else "Board in normal mode")
-                state.chip?.let { Text("Firmware written to $it", color = StatusColors.ok) }
+                StepHeader(if (full) tr("Step 3 · Normal mode", "Schritt 3 · Normalmodus") else tr("Board in normal mode", "Board im Normalmodus"))
+                state.chip?.let { Text(tr("Firmware written to $it", "Firmware auf $it geschrieben"), color = StatusColors.ok) }
                 BoardIllustration(jumperSet = false)
                 Text(
-                    if (full) "1. Remove the boot jumper.\n2. Press RST.\n3. Tap Continue." else "Make sure the boot jumper is removed and the board is powered and running, then tap Continue.",
+                    if (full) {
+                        tr(
+                            "1. Remove the boot jumper.\n2. Press RST.\n3. Tap Continue.",
+                            "1. Boot-Jumper entfernen.\n2. RST drücken.\n3. Auf Weiter tippen.",
+                        )
+                    } else {
+                        tr(
+                            "Make sure the boot jumper is removed and the board is powered and running, then tap Continue.",
+                            "Stelle sicher, dass der Boot-Jumper entfernt ist und das Board mit Strom versorgt läuft, dann tippe auf Weiter.",
+                        )
+                    },
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                Button(onClick = { session.proceed() }, modifier = Modifier.fillMaxWidth()) { Text("Continue") }
-                OutlinedButton(onClick = { session.cancel() }, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
+                Button(onClick = { session.proceed() }, modifier = Modifier.fillMaxWidth()) { Text(tr("Continue", "Weiter")) }
+                OutlinedButton(onClick = { session.cancel() }, modifier = Modifier.fillMaxWidth()) { Text(tr("Cancel", "Abbrechen")) }
             }
             is FlashState.Installing -> {
-                StepHeader("Step 4 · Installing files")
+                StepHeader(tr("Step 4 · Installing files", "Schritt 4 · Dateien installieren"))
                 val current = state.progress.step
                 if (current == InstallStep.CHECK) {
-                    Text("Waiting for NodeMCU. The first boot after a firmware write formats the filesystem; this can take up to a minute.")
+                    Text(
+                        tr(
+                            "Waiting for NodeMCU. The first boot after a firmware write formats the filesystem; this can take up to a minute.",
+                            "Warte auf NodeMCU. Der erste Start nach dem Schreiben der Firmware formatiert das Dateisystem; das kann bis zu einer Minute dauern.",
+                        ),
+                    )
                 }
                 InstallStep.entries.forEach { step ->
                     val done = step.ordinal < current.ordinal
@@ -399,20 +496,20 @@ private fun WizardContent(state: FlashState, setup: FlashSetupViewModel, onClose
             }
             is FlashState.Done -> {
                 val ok = state.result.success
-                StepHeader("Result")
+                StepHeader(tr("Result", "Ergebnis"))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(if (ok) Icons.Default.CheckCircle else Icons.Default.Error, null, tint = if (ok) StatusColors.ok else MaterialTheme.colorScheme.error, modifier = Modifier.size(36.dp))
                     Spacer(Modifier.width(12.dp))
                     Text(
                         when {
-                            ok -> "The board booted the new code."
-                            state.result.bootFailed != null -> "Boot failed:${state.result.bootFailed}"
-                            else -> "No 'BOOT heap:' within 20 s. Check the log."
+                            ok -> tr("The board booted the new code.", "Das Board hat den neuen Code gestartet.")
+                            state.result.bootFailed != null -> tr("Boot failed:", "Start fehlgeschlagen:") + "${state.result.bootFailed}"
+                            else -> tr("No 'BOOT heap:' within 20 s. Check the log.", "Kein 'BOOT heap:' innerhalb von 20 s. Prüfe das Log.")
                         },
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
-                Text("Boot log (first 20 s)", style = MaterialTheme.typography.titleSmall)
+                Text(tr("Boot log (first 20 s)", "Boot-Log (erste 20 s)"), style = MaterialTheme.typography.titleSmall)
                 Card(Modifier.fillMaxWidth()) {
                     Text(state.result.bootLog.filter { it == '\n' || it.code in 0x20..0x7E }, fontFamily = FontFamily.Monospace, fontSize = 11.sp, modifier = Modifier.padding(12.dp))
                 }
@@ -420,15 +517,17 @@ private fun WizardContent(state: FlashState, setup: FlashSetupViewModel, onClose
                 Button(onClick = {
                     session.cancel()
                     onClose()
-                }, modifier = Modifier.fillMaxWidth()) { Text("Finish") }
+                }, modifier = Modifier.fillMaxWidth()) { Text(tr("Finish", "Fertig")) }
             }
             is FlashState.Failed -> {
-                StepHeader("Something went wrong")
+                StepHeader(tr("Something went wrong", "Etwas ist schiefgegangen"))
                 MessageCard(state.message)
                 state.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace) }
-                Button(onClick = { session.retry() }, modifier = Modifier.fillMaxWidth()) { Text("Retry") }
-                OutlinedButton(onClick = { shareText(context, "flash-log.txt", log) }, modifier = Modifier.fillMaxWidth()) { Text("Share log") }
-                OutlinedButton(onClick = { session.cancel() }, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
+                Button(onClick = { session.retry() }, modifier = Modifier.fillMaxWidth()) { Text(tr("Retry", "Erneut versuchen")) }
+                OutlinedButton(onClick = { shareText(context, "flash-log.txt", log) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(tr("Share log", "Log teilen"))
+                }
+                OutlinedButton(onClick = { session.cancel() }, modifier = Modifier.fillMaxWidth()) { Text(tr("Cancel", "Abbrechen")) }
             }
             FlashState.Idle -> Unit
         }

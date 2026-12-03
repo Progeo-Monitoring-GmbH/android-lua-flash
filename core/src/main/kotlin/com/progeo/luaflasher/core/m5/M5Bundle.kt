@@ -1,5 +1,6 @@
 package com.progeo.luaflasher.core.m5
 
+import com.progeo.lang.tr
 import com.progeo.luaflasher.core.BundleException
 import com.progeo.luaflasher.core.bundle.BundleFormat
 import com.progeo.luaflasher.core.bundle.ZipSafety
@@ -90,15 +91,27 @@ object M5Bundles {
     private const val AUTOSTART_PATH = "/flash/main.py"
     private val SAFE_PATH = Regex("^/[A-Za-z0-9._/-]+$")
 
+    private val releaseDamaged: String get() = tr("The M5 release is damaged.", "Das M5-Release ist beschädigt.")
+    private val releaseNeedsNewerApp: String
+        get() = tr("This M5 release needs a newer app.", "Dieses M5-Release braucht eine neuere App.")
+
     fun parseChannel(bytes: ByteArray): M5Channel {
         val channel = try {
             BundleFormat.json.decodeFromString<M5Channel>(String(bytes, Charsets.UTF_8))
         } catch (e: Exception) {
-            throw BundleException("The M5 release list is damaged.", e.message)
+            throw BundleException(tr("The M5 release list is damaged.", "Die M5-Release-Liste ist beschädigt."), e.message)
         }
-        if (channel.format != FORMAT) throw BundleException("The M5 release list needs a newer app.", "channel format ${channel.format}")
+        if (channel.format != FORMAT) {
+            throw BundleException(
+                tr("The M5 release list needs a newer app.", "Die M5-Release-Liste braucht eine neuere App."),
+                "channel format ${channel.format}",
+            )
+        }
         if (channel.device != null && channel.device != DEVICE) {
-            throw BundleException("The M5 release list is for another device.", "device ${channel.device}")
+            throw BundleException(
+                tr("The M5 release list is for another device.", "Die M5-Release-Liste ist für ein anderes Gerät."),
+                "device ${channel.device}",
+            )
         }
         return channel
     }
@@ -106,29 +119,38 @@ object M5Bundles {
     /** Opens and checks a release zip (already checked against the channel's size, hash and signature). */
     fun open(zip: ByteArray): M5Bundle {
         val entries = ZipSafety.readEntries(zip)
-        val json = entries["bundle.json"] ?: throw BundleException("This is not an M5 release.", "bundle.json missing")
+        val json = entries["bundle.json"]
+            ?: throw BundleException(tr("This is not an M5 release.", "Das ist kein M5-Release."), "bundle.json missing")
         val manifest = try {
             BundleFormat.json.decodeFromString<M5Manifest>(String(json, Charsets.UTF_8))
         } catch (e: Exception) {
-            throw BundleException("The M5 release is damaged.", "bundle.json: ${e.message}")
+            throw BundleException(releaseDamaged, "bundle.json: ${e.message}")
         }
-        if (manifest.format != FORMAT) throw BundleException("This M5 release needs a newer app.", "bundle format ${manifest.format}")
-        if (manifest.device != DEVICE) throw BundleException("This release is not for the M5 AIN4.", "device ${manifest.device}")
-        if (manifest.files.isEmpty()) throw BundleException("The M5 release is empty.")
+        if (manifest.format != FORMAT) throw BundleException(releaseNeedsNewerApp, "bundle format ${manifest.format}")
+        if (manifest.device != DEVICE) {
+            throw BundleException(
+                tr("This release is not for the M5 AIN4.", "Dieses Release ist nicht für den M5 AIN4."),
+                "device ${manifest.device}",
+            )
+        }
+        if (manifest.files.isEmpty()) throw BundleException(tr("The M5 release is empty.", "Das M5-Release ist leer."))
         if (manifest.configPath != M5Config.DEVICE_PATH) {
-            throw BundleException("This M5 release needs a newer app.", "config_path ${manifest.configPath}")
+            throw BundleException(releaseNeedsNewerApp, "config_path ${manifest.configPath}")
         }
         val all = manifest.files + listOfNotNull(manifest.autostart)
         for (f in all) {
             checkPath(f.path, isAutostart = f === manifest.autostart)
-            val data = entries[f.file] ?: throw BundleException("The M5 release is incomplete.", "missing ${f.file}")
+            val data = entries[f.file] ?: throw BundleException(
+                tr("The M5 release is incomplete.", "Das M5-Release ist unvollständig."),
+                "missing ${f.file}",
+            )
             if (data.size.toLong() != f.size || !sha256Hex(data).equals(f.sha256, ignoreCase = true)) {
-                throw BundleException("The M5 release is damaged.", "${f.file}: size or SHA-256 mismatch")
+                throw BundleException(releaseDamaged, "${f.file}: size or SHA-256 mismatch")
             }
         }
-        if (all.map { it.path }.toSet().size != all.size) throw BundleException("The M5 release is damaged.", "duplicate device paths")
+        if (all.map { it.path }.toSet().size != all.size) throw BundleException(releaseDamaged, "duplicate device paths")
         if (manifest.files.any { it.path == M5Config.DEVICE_PATH }) {
-            throw BundleException("The M5 release is damaged.", "a release must never overwrite config.py")
+            throw BundleException(releaseDamaged, "a release must never overwrite config.py")
         }
         return M5Bundle(manifest, entries)
     }
@@ -136,6 +158,6 @@ object M5Bundles {
     private fun checkPath(path: String, isAutostart: Boolean) {
         val ok = SAFE_PATH.matches(path) && ".." !in path && "//" !in path &&
             if (isAutostart) path == AUTOSTART_PATH else ALLOWED_PREFIXES.any { path.startsWith(it) }
-        if (!ok) throw BundleException("The M5 release is damaged.", "device path not allowed: $path")
+        if (!ok) throw BundleException(releaseDamaged, "device path not allowed: $path")
     }
 }

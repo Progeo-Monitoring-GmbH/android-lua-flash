@@ -1,5 +1,6 @@
 package com.progeo.luaflasher.data
 
+import com.progeo.lang.tr
 import com.progeo.luaflasher.core.BundleException
 import com.progeo.luaflasher.core.SignatureException
 import com.progeo.luaflasher.core.bundle.ChannelBundle
@@ -17,7 +18,14 @@ import java.io.IOException
 import java.io.RandomAccessFile
 
 class NetworkException(detail: String, cause: Throwable? = null) :
-    com.progeo.luaflasher.core.FlasherException("The release server cannot be reached. Check the network and retry.", detail, cause)
+    com.progeo.luaflasher.core.FlasherException(
+        tr(
+            "The release server cannot be reached. Check the network and retry.",
+            "Der Release-Server ist nicht erreichbar. Prüf das Netzwerk und versuch es erneut.",
+        ),
+        detail,
+        cause,
+    )
 
 sealed interface ChannelResult {
     data class Published(val channel: ChannelFile) : ChannelResult
@@ -45,7 +53,12 @@ class ChannelClient(
         val sig = get(baseUrl, "versions/$channel.sig") ?: throw SignatureException("channel $channel has no signature")
         verifier.verify(body, String(sig, Charsets.UTF_8), "channel $channel")
         val parsed = ChannelParser.parse(body)
-        if (parsed.channel != channel) throw BundleException("The release list is damaged.", "asked for $channel, got ${parsed.channel}")
+        if (parsed.channel != channel) {
+            throw BundleException(
+                tr("The release list is damaged.", "Die Release-Liste ist beschädigt."),
+                "asked for $channel, got ${parsed.channel}",
+            )
+        }
         File(cacheDir, "$channel.json").writeBytes(body)
         File(cacheDir, "$channel.json.sig").writeBytes(sig)
         ChannelResult.Published(parsed)

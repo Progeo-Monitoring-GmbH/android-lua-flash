@@ -20,6 +20,7 @@ kotlin {
 dependencies {
     api(libs.kotlinx.coroutines.core)
     api(libs.kotlinx.serialization.json)
+    api(project(":lang"))
     implementation(libs.tink)
 
     testImplementation(libs.junit)
@@ -33,5 +34,8 @@ tasks.test {
     // Optional: a downloaded bundle zip (+ .sig next to it) for an end-to-end check.
     providers.gradleProperty("bundleZip").orNull?.let { systemProperty("bundleZip", it) }
     providers.gradleProperty("luaInterpreter").orNull?.let { systemProperty("luaInterpreter", it) }
+    // The texts tests compare are the English ones (Lang), whatever the build machine's language.
+    systemProperty("user.language", "en")
+    systemProperty("user.country", "US")
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }

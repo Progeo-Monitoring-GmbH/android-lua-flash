@@ -1,5 +1,6 @@
 package com.progeo.teltonika.api
 
+import com.progeo.lang.tr
 import com.progeo.teltonika.label.Credentials
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -34,17 +35,26 @@ open class RouterException(val userMessage: String, detail: String? = null, caus
     Exception(detail ?: userMessage, cause)
 
 class RouterUnreachableException(detail: String?, cause: Throwable? = null) : RouterException(
-    "The router does not answer. Is the phone connected to its network?",
+    tr(
+        "The router does not answer. Is the phone connected to its network?",
+        "Der Router antwortet nicht. Ist das Handy mit seinem Netzwerk verbunden?",
+    ),
     detail,
     cause,
 )
 
 /** User name or password were rejected. */
-class RouterLoginException(detail: String?) : RouterException("The router rejected the login.", detail)
+class RouterLoginException(detail: String?) : RouterException(
+    tr("The router rejected the login.", "Der Router hat die Anmeldung abgelehnt."),
+    detail,
+)
 
 /** Too many failed logins: RutOS blocks further attempts for a while. */
 class RouterLockedOutException(detail: String?) : RouterException(
-    "The router blocks logins after too many failed attempts. Wait a few minutes and retry.",
+    tr(
+        "The router blocks logins after too many failed attempts. Wait a few minutes and retry.",
+        "Der Router sperrt Anmeldungen nach zu vielen Fehlversuchen. Warte ein paar Minuten und versuch es erneut.",
+    ),
     detail,
 )
 
@@ -55,7 +65,9 @@ class RouterApiException(
     val errors: List<String>,
     path: String,
 ) : RouterException(
-    "The router refused the request: ${errors.firstOrNull() ?: "HTTP $httpCode"}",
+    (errors.firstOrNull() ?: "HTTP $httpCode").let {
+        tr("The router refused the request: $it", "Der Router hat die Anfrage abgelehnt: $it")
+    },
     "$path: HTTP $httpCode, codes $codes, $errors",
 ) {
     /** The firmware does not offer this endpoint (RutOS error 122, or 404). */
@@ -167,7 +179,7 @@ class RutosClient(
                         r.isSuccessful && r.header("Content-Type")?.contains("json") != true -> r.body!!.bytes()
                         else -> {
                             parse(r, path)
-                            throw RouterApiException(r.code, emptyList(), listOf("no file in the answer"), path)
+                            throw RouterApiException(r.code, emptyList(), listOf(tr("no file in the answer", "keine Datei in der Antwort")), path)
                         }
                     }
                 }
@@ -228,8 +240,13 @@ class RutosClient(
                 !r.isSuccessful -> throw RouterApiException(r.code, errorCodes(json), errors, LOGIN)
             }
             val data = (json as? JsonObject)?.get("data") as? JsonObject
-                ?: throw RouterApiException(r.code, emptyList(), listOf("unexpected login answer"), LOGIN)
-            val token = data.str("token") ?: throw RouterApiException(r.code, emptyList(), listOf("no token in the login answer"), LOGIN)
+                ?: throw RouterApiException(r.code, emptyList(), listOf(tr("unexpected login answer", "unerwartete Antwort auf die Anmeldung")), LOGIN)
+            val token = data.str("token") ?: throw RouterApiException(
+                r.code,
+                emptyList(),
+                listOf(tr("no token in the login answer", "kein Token in der Antwort auf die Anmeldung")),
+                LOGIN,
+            )
             val expires = data.str("expires")?.toLongOrNull() ?: DEFAULT_SESSION_SECONDS
             Session(token, clock() + expires * 1000)
         }
@@ -260,7 +277,7 @@ class RutosClient(
         val json = runCatching { Json.parseToJsonElement(text) }.getOrNull()
         val ok = r.isSuccessful && (json as? JsonObject)?.get("success")?.let { (it as? JsonPrimitive)?.content } != "false"
         if (!ok) throw RouterApiException(r.code, errorCodes(json), errorTexts(json), path)
-        if (json == null) throw RouterApiException(r.code, emptyList(), listOf("answer is not JSON"), path)
+        if (json == null) throw RouterApiException(r.code, emptyList(), listOf(tr("answer is not JSON", "Antwort ist kein JSON")), path)
         return (json as? JsonObject)?.get("data") ?: JsonNull
     }
 

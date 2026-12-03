@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.progeo.core.qr.CodeFormat
+import com.progeo.lang.tr
 import com.progeo.core.qr.CodeScanDialog
 import com.progeo.core.ui.MessageCard
 import com.progeo.core.ui.theme.StatusColors
@@ -80,12 +81,16 @@ fun RoutersScreen(onOpen: () -> Unit) {
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { Text("Routers", style = MaterialTheme.typography.headlineMedium) }
+        item { Text(tr("Routers", "Router"), style = MaterialTheme.typography.headlineMedium) }
         loadError?.let { item { MessageCard(it) } }
         item {
             Text(
-                "Teltonika RUT241, RUT986 and RUT901. Scan the code on the device label: the phone joins the router's Wi-Fi " +
-                    "and logs in with the stored password, or with the factory password for a new router.",
+                tr(
+                    "Teltonika RUT241, RUT986 and RUT901. Scan the code on the device label: the phone joins the router's Wi-Fi " +
+                        "and logs in with the stored password, or with the factory password for a new router.",
+                    "Teltonika RUT241, RUT986 und RUT901. Scanne den Code auf dem Geräteetikett: Das Handy verbindet sich mit dem " +
+                        "WLAN des Routers und meldet sich mit dem gespeicherten Passwort an, bei einem neuen Router mit dem Werkspasswort.",
+                ),
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -96,19 +101,33 @@ fun RoutersScreen(onOpen: () -> Unit) {
                         Icon(Icons.Default.Router, contentDescription = null)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Open: ${session.device?.modelName ?: "router"} ${session.serial}", style = MaterialTheme.typography.titleSmall)
-                            Text(session.busy ?: session.phase.name.lowercase(), style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                tr(
+                                    "Open: ${session.device?.modelName ?: "router"} ${session.serial}",
+                                    "Offen: ${session.device?.modelName ?: "Router"} ${session.serial}",
+                                ),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Text(
+                                session.busy ?: when (session.phase) {
+                                    Phase.IDLE -> tr("idle", "inaktiv")
+                                    Phase.CONNECTING -> tr("connecting", "verbinde")
+                                    Phase.CONNECTED -> tr("connected", "verbunden")
+                                    Phase.FAILED -> tr("failed", "fehlgeschlagen")
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         }
-                        TextButton(onClick = onOpen) { Text("Continue") }
+                        TextButton(onClick = onOpen) { Text(tr("Continue", "Weiter")) }
                     }
                 }
             }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Connect via", style = MaterialTheme.typography.bodyMedium)
-                FilterChip(selected = via == Via.WIFI, onClick = { via = Via.WIFI }, label = { Text("Router Wi-Fi") })
-                FilterChip(selected = via == Via.CABLE, onClick = { via = Via.CABLE }, label = { Text("Cable") })
+                Text(tr("Connect via", "Verbinden über"), style = MaterialTheme.typography.bodyMedium)
+                FilterChip(selected = via == Via.WIFI, onClick = { via = Via.WIFI }, label = { Text(tr("Router Wi-Fi", "Router-WLAN")) })
+                FilterChip(selected = via == Via.CABLE, onClick = { via = Via.CABLE }, label = { Text(tr("Cable", "Kabel")) })
             }
         }
         item {
@@ -116,12 +135,12 @@ fun RoutersScreen(onOpen: () -> Unit) {
                 Button(onClick = { scanError = null; scanning = true }, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.QrCodeScanner, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Scan router")
+                    Text(tr("Scan router", "Router scannen"))
                 }
                 OutlinedButton(onClick = { typing = true }, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.Keyboard, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Serial number")
+                    Text(tr("Serial number", "Seriennummer"))
                 }
             }
         }
@@ -133,7 +152,7 @@ fun RoutersScreen(onOpen: () -> Unit) {
             ) {
                 Icon(Icons.Default.CloudSync, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("Sync for offline use")
+                Text(tr("Sync for offline use", "Für Offline-Nutzung synchronisieren"))
             }
         }
         if (session.phase == Phase.IDLE) {
@@ -152,7 +171,17 @@ fun RoutersScreen(onOpen: () -> Unit) {
         if (outbox.isNotEmpty()) {
             item {
                 Text(
-                    "${outbox.size} changes wait for the server (sent automatically when online).",
+                    if (outbox.size == 1) {
+                        tr(
+                            "1 change waits for the server (sent automatically when online).",
+                            "1 Änderung wartet auf den Server (wird online automatisch gesendet).",
+                        )
+                    } else {
+                        tr(
+                            "${outbox.size} changes wait for the server (sent automatically when online).",
+                            "${outbox.size} Änderungen warten auf den Server (werden online automatisch gesendet).",
+                        )
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = StatusColors.warn,
                 )
@@ -160,9 +189,14 @@ fun RoutersScreen(onOpen: () -> Unit) {
         }
         scanError?.let { item { MessageCard(it) } }
         if (routers.isEmpty()) {
-            item { Text("No routers on this phone yet.") }
+            item { Text(tr("No routers on this phone yet.", "Noch keine Router auf diesem Handy.")) }
         } else {
-            item { Text("Swipe a router sideways to remove it from this phone.", style = MaterialTheme.typography.bodySmall) }
+            item {
+                Text(
+                    tr("Swipe a router sideways to remove it from this phone.", "Zum Entfernen vom Handy einen Router zur Seite wischen."),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
         }
         items(routers, key = { it.serial }) { r ->
             SwipeToDelete(onDelete = { confirmForget = r }) {
@@ -181,28 +215,36 @@ fun RoutersScreen(onOpen: () -> Unit) {
                     if (wifi != null) {
                         val using = profiles.filter { wifi.usedBy(it.config) }.map { it.name }
                         Text(
-                            if (using.isEmpty()) "no profile uses its Wi-Fi" else "profile ${using.joinToString()}",
+                            if (using.isEmpty()) {
+                                tr("no profile uses its Wi-Fi", "kein Profil nutzt sein WLAN")
+                            } else {
+                                tr("profile ${using.joinToString()}", "Profil ${using.joinToString()}")
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             color = if (using.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                         )
                     }
                     val line = listOfNotNull(
-                        r.firmware.firmwareShort()?.let { "firmware $it" },
-                        r.templateId?.let { "config $it v${r.templateVersion}" },
-                        r.access?.ssid?.let { "Wi-Fi $it" },
+                        r.firmware.firmwareShort()?.let { tr("firmware $it", "Firmware $it") },
+                        r.templateId?.let { tr("config $it v${r.templateVersion}", "Konfiguration $it v${r.templateVersion}") },
+                        r.access?.ssid?.let { tr("Wi-Fi $it", "WLAN $it") },
                     ).joinToString(" · ")
                     if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall)
-                    r.lastSeen?.let { Text("last connected ${it.take(16).replace('T', ' ')}", style = MaterialTheme.typography.bodySmall) }
-                    if (r.onFactoryPassword) Text("factory password", style = MaterialTheme.typography.labelMedium, color = StatusColors.warn)
+                    r.lastSeen?.let {
+                        Text(tr("last connected", "zuletzt verbunden") + " ${it.take(16).replace('T', ' ')}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (r.onFactoryPassword) Text(tr("factory password", "Werkspasswort"), style = MaterialTheme.typography.labelMedium, color = StatusColors.warn)
                     if (r.pendingPassword != null) {
-                        Text("password change not confirmed", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                        Text(tr("password change not confirmed", "Passwortänderung nicht bestätigt"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
                     }
                     if (outbox.any { it.serial == r.serial }) {
-                        Text("not on the server yet", style = MaterialTheme.typography.labelMedium, color = StatusColors.warn)
+                        Text(tr("not on the server yet", "noch nicht auf dem Server"), style = MaterialTheme.typography.labelMedium, color = StatusColors.warn)
                     }
                 }
                 if (wifi != null) {
-                    IconButton(onClick = { linkWifi = wifi }) { Icon(Icons.Default.Link, contentDescription = "Use this Wi-Fi in a profile") }
+                    IconButton(onClick = { linkWifi = wifi }) {
+                        Icon(Icons.Default.Link, contentDescription = tr("Use this Wi-Fi in a profile", "Dieses WLAN in einem Profil verwenden"))
+                    }
                 }
                 }
             }
@@ -218,24 +260,41 @@ fun RoutersScreen(onOpen: () -> Unit) {
         val unsent = outbox.count { it.serial == r.serial }
         AlertDialog(
             onDismissRequest = { confirmForget = null },
-            title = { Text("Remove ${r.model ?: "router"} ${r.serial}?") },
+            title = { Text(tr("Remove ${r.model ?: "router"} ${r.serial}?", "${r.model ?: "Router"} ${r.serial} entfernen?")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "The router is removed from this phone. The server keeps its record and passwords: " +
-                            "scanning the router again brings them back.",
+                        tr(
+                            "The router is removed from this phone. The server keeps its record and passwords: " +
+                                "scanning the router again brings them back.",
+                            "Der Router wird von diesem Handy entfernt. Der Server behält seinen Eintrag und die Passwörter: " +
+                                "Erneutes Scannen des Routers holt sie zurück.",
+                        ),
                     )
                     if (r.pendingPassword != null || r.pendingAccess != null) {
                         Text(
-                            "A password or Wi-Fi change on this router is not confirmed. Without it, nobody may be able to log in " +
-                                "to the router again except by a factory reset.",
+                            tr(
+                                "A password or Wi-Fi change on this router is not confirmed. Without it, nobody may be able to log in " +
+                                    "to the router again except by a factory reset.",
+                                "Eine Passwort- oder WLAN-Änderung an diesem Router ist nicht bestätigt. Ohne sie kann sich womöglich " +
+                                    "niemand mehr am Router anmelden, außer nach einem Werksreset.",
+                            ),
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
                     if (unsent > 0) {
                         Text(
-                            "$unsent ${if (unsent == 1) "change has" else "changes have"} not reached the server yet and will be lost. " +
-                                "Sync first if the phone can go online.",
+                            if (unsent == 1) {
+                                tr(
+                                    "1 change has not reached the server yet and will be lost. Sync first if the phone can go online.",
+                                    "1 Änderung hat den Server noch nicht erreicht und geht verloren. Synchronisiere zuerst, wenn das Handy online gehen kann.",
+                                )
+                            } else {
+                                tr(
+                                    "$unsent changes have not reached the server yet and will be lost. Sync first if the phone can go online.",
+                                    "$unsent Änderungen haben den Server noch nicht erreicht und gehen verloren. Synchronisiere zuerst, wenn das Handy online gehen kann.",
+                                )
+                            },
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
@@ -245,23 +304,26 @@ fun RoutersScreen(onOpen: () -> Unit) {
                 TextButton(onClick = {
                     graph.router.forget(r.serial)
                     confirmForget = null
-                }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+                }) { Text(tr("Remove", "Entfernen"), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmForget = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmForget = null }) { Text(tr("Cancel", "Abbrechen")) } },
         )
     }
 
     if (scanning) {
         CodeScanDialog(
             onDismiss = { scanning = false },
-            title = "Scan router",
-            hint = "The code on the device label. The box code or the serial barcode works for routers we already know.",
+            title = tr("Scan router", "Router scannen"),
+            hint = tr(
+                "The code on the device label. The box code or the serial barcode works for routers we already know.",
+                "Der Code auf dem Geräteetikett. Für Router, die wir schon kennen, geht auch der Kartoncode oder der Seriennummer-Barcode.",
+            ),
             formats = CodeFormat.LABELS,
             onCode = { text ->
                 scanning = false
                 val label = RouterLabels.parse(text)
                 if (label == null) {
-                    scanError = "This is not a Teltonika router label."
+                    scanError = tr("This is not a Teltonika router label.", "Das ist kein Teltonika-Router-Etikett.")
                 } else {
                     graph.router.open(label, via)
                     onOpen()
@@ -274,12 +336,12 @@ fun RoutersScreen(onOpen: () -> Unit) {
         var serial by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { typing = false },
-            title = { Text("Router serial number") },
+            title = { Text(tr("Router serial number", "Seriennummer des Routers")) },
             text = {
                 OutlinedTextField(
                     value = serial,
                     onValueChange = { serial = it.filter(Char::isDigit).take(10) },
-                    label = { Text("10 digits, on the label") },
+                    label = { Text(tr("10 digits, on the label", "10 Ziffern, auf dem Etikett")) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
@@ -292,9 +354,9 @@ fun RoutersScreen(onOpen: () -> Unit) {
                         graph.router.open(RouterLabels.parse(serial)!!, via)
                         onOpen()
                     },
-                ) { Text("Open") }
+                ) { Text(tr("Open", "Öffnen")) }
             },
-            dismissButton = { TextButton(onClick = { typing = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { typing = false }) { Text(tr("Cancel", "Abbrechen")) } },
         )
     }
 }

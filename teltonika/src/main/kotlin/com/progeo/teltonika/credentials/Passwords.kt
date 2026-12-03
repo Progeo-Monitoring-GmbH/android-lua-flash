@@ -1,5 +1,6 @@
 package com.progeo.teltonika.credentials
 
+import com.progeo.lang.tr
 import com.progeo.teltonika.api.DeviceInfo
 import com.progeo.teltonika.label.Credentials
 import com.progeo.teltonika.label.RouterLabel
@@ -32,11 +33,14 @@ object Passwords {
 
 /** A password to try, and where it came from. */
 data class LoginCandidate(val credentials: Credentials, val kind: Kind) {
-    enum class Kind(val label: String) {
-        CURRENT("stored password"),
-        PENDING("new password (not confirmed yet)"),
-        FACTORY("factory password from the label"),
-        MANUAL("typed password"),
+    enum class Kind(private val en: String, private val de: String) {
+        CURRENT("stored password", "gespeichertem Passwort"),
+        PENDING("new password (not confirmed yet)", "neuem Passwort (noch nicht bestätigt)"),
+        FACTORY("factory password from the label", "Werkspasswort vom Etikett"),
+        MANUAL("typed password", "eingegebenem Passwort"),
+        ;
+
+        val label: String get() = tr(en, de)
     }
 }
 
@@ -74,14 +78,21 @@ object Identity {
 
     fun check(expectedSerial: String, expectedMac: String?, device: DeviceInfo): Result {
         val serial = device.serial?.trim()
-        if (serial != null && serial != expectedSerial) return Result.Mismatch("serial $expectedSerial", "serial $serial")
+        if (serial != null && serial != expectedSerial) {
+            return Result.Mismatch(
+                tr("serial $expectedSerial", "Seriennummer $expectedSerial"),
+                tr("serial $serial", "Seriennummer $serial"),
+            )
+        }
         val mac = device.mac?.let { RouterLabels.normalizeMac(it) }
         val wantMac = expectedMac?.let { RouterLabels.normalizeMac(it) }
         if (mac != null && wantMac != null && mac != wantMac) return Result.Mismatch("MAC $wantMac", "MAC $mac")
         return when {
             serial != null -> Result.Match
             mac != null && wantMac != null -> Result.Match
-            else -> Result.Unknown("The router reports neither serial number nor MAC.")
+            else -> Result.Unknown(
+                tr("The router reports neither serial number nor MAC.", "Der Router meldet weder Seriennummer noch MAC."),
+            )
         }
     }
 }

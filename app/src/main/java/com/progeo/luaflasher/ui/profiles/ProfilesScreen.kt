@@ -18,16 +18,20 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Router
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Usb
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,8 +42,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.progeo.lang.tr
+import com.progeo.lang.trCount
 import com.progeo.luaflasher.core.config.LuaJson
 import com.progeo.core.ui.MessageCard
+import com.progeo.core.ui.theme.StatusColors
+import com.progeo.luaflasher.data.AssignedRef
+import com.progeo.luaflasher.data.AssignedSyncState
 import com.progeo.luaflasher.data.Profile
 import com.progeo.luaflasher.data.StoreUnreadableException
 import com.progeo.luaflasher.graph
@@ -77,6 +86,12 @@ fun ProfilesScreen(
     val routerWifis = remember(routers) { RouterWifi.of(routers) }
     var linkProfile by remember { mutableStateOf<Profile?>(null) }
     val link = rememberWifiLinker()
+    val assignedState by graph.assigned.state.collectAsState()
+    val divergent = remember(profiles) { graph.profiles.divergentIds(profiles) }
+    val m5Divergent = remember(m5Profiles) { graph.m5Profiles.divergentIds(m5Profiles) }
+
+    // Opening the list checks for configurations assigned on the server (quietly when offline).
+    LaunchedEffect(Unit) { graph.assigned.check() }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -84,13 +99,18 @@ fun ProfilesScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { Text("Profiles", style = MaterialTheme.typography.headlineMedium) }
+            item { Text(tr("Profiles", "Profile"), style = MaterialTheme.typography.headlineMedium) }
             listOfNotNull(loadError, m5LoadError, deleteError).forEach { item { MessageCard(it) } }
             item {
                 Text(
-                    "A profile is a complete device_config.lua, named after its device hash. Scan it from a config QR code " +
-                        "or read it from a controller over USB; then every value can be edited. The QR code of an M5Stack " +
-                        "(config.py) is recognised and listed under M5Stack. Profiles are encrypted on the phone.",
+                    tr(
+                        "A profile is a complete device_config.lua, named after its device hash. Scan it from a config QR code " +
+                            "or read it from a controller over USB; then every value can be edited. The QR code of an M5Stack " +
+                            "(config.py) is recognised and listed under M5Stack. Profiles are encrypted on the phone.",
+                        "Ein Profil ist eine vollständige device_config.lua, benannt nach dem Device-Hash. Scanne es von einem " +
+                            "Konfigurations-QR-Code oder lies es per USB von einem Controller; danach ist jeder Wert bearbeitbar. Der " +
+                            "QR-Code eines M5Stack (config.py) wird erkannt und unter M5Stack geführt. Profile sind auf dem Handy verschlüsselt.",
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -99,20 +119,23 @@ fun ProfilesScreen(
                     Button(onClick = onScan, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Default.QrCodeScanner, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Scan QR code")
+                        Text(tr("Scan QR code", "QR-Code scannen"))
                     }
                     Button(onClick = onRead, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Default.Usb, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Read from controller")
+                        Text(tr("Read from controller", "Vom Controller lesen"))
                     }
                 }
+            }
+            item {
+                AssignedStatus(assignedState, divergent.size + m5Divergent.size) { scope.launch { graph.assigned.check() } }
             }
             item {
                 TextButton(onClick = onReadM5) {
                     Icon(Icons.Default.Usb, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Read from M5Stack")
+                    Text(tr("Read from M5Stack", "Vom M5Stack lesen"))
                 }
             }
             if (m5Profiles.isNotEmpty()) {
@@ -127,24 +150,29 @@ fun ProfilesScreen(
                             Text(p.name, style = MaterialTheme.typography.titleMedium)
                             Text(
                                 listOfNotNull(
-                                    p.config.projectId?.let { "project $it" },
+                                    p.config.projectId?.let { tr("project $it", "Projekt $it") },
                                     p.config.model,
                                     if (p.config.rs485Enabled) "RS485" else null,
                                 ).joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             Text(
-                                (if (p.source == M5Source.QR) "config QR code" else "read from M5") + " · ${p.savedAt.take(16).replace('T', ' ')}",
+                                when (p.source) {
+                                    M5Source.QR -> tr("config QR code", "Konfigurations-QR-Code")
+                                    M5Source.DEVICE -> tr("read from M5", "vom M5 gelesen")
+                                    M5Source.SERVER -> tr("loaded from the server", "vom Server geladen")
+                                } + " · ${p.savedAt.take(16).replace('T', ' ')}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )
+                            AssignedLabels(p.assigned, divergent = p.id in m5Divergent)
                         }
                     }
                 }
-                item { Text("Controllers (LUA)", style = MaterialTheme.typography.titleMedium) }
+                item { Text(tr("Controllers (LUA)", "Controller (LUA)"), style = MaterialTheme.typography.titleMedium) }
             }
-            if (profiles.isEmpty()) item { Text("No profiles yet. Scan a config QR code or read one from a controller.") }
-            if (profiles.isNotEmpty()) item { Text("Swipe a profile sideways to delete it.", style = MaterialTheme.typography.bodySmall) }
+            if (profiles.isEmpty()) item { Text(tr("No profiles yet. Scan a config QR code or read one from a controller.", "Noch keine Profile. Scanne einen Konfigurations-QR-Code oder lies eines von einem Controller.")) }
+            if (profiles.isNotEmpty()) item { Text(tr("Swipe a profile sideways to delete it.", "Zum Löschen ein Profil zur Seite wischen."), style = MaterialTheme.typography.bodySmall) }
             items(profiles, key = { it.id }) { p ->
                 SwipeToDelete(onDelete = { confirmDelete = p }) {
                 Card(
@@ -152,37 +180,49 @@ fun ProfilesScreen(
                         .fillMaxWidth()
                         .clickable { onEdit(p.id) },
                 ) {
+                    val router = routerWifis.firstOrNull { it.usedBy(p.config) }
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(p.name, style = MaterialTheme.typography.titleMedium)
                             fun value(path: String) = (LuaJson.get(p.config, path) as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
                             val summary = listOfNotNull(
-                                value("device.project_id")?.let { "project $it" },
+                                value("device.project_id")?.let { tr("project $it", "Projekt $it") },
                                 value("device.model"),
                             ).joinToString(" · ")
                             if (summary.isNotEmpty()) Text(summary, style = MaterialTheme.typography.bodySmall)
                             val ssid = value("wifi.ssid")
-                            val router = routerWifis.firstOrNull { it.usedBy(p.config) }
                             Text(
                                 when {
-                                    ssid == null -> "no Wi-Fi set"
-                                    router != null -> "Wi-Fi $ssid · router ${router.label}"
-                                    else -> "Wi-Fi $ssid"
+                                    ssid == null -> tr("no Wi-Fi set", "kein WLAN gesetzt")
+                                    router != null -> tr("Wi-Fi $ssid · router ${router.label}", "WLAN $ssid · Router ${router.label}")
+                                    else -> tr("Wi-Fi $ssid", "WLAN $ssid")
                                 },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (router != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             p.boardReadAt?.let {
                                 Text(
-                                    "read from board · ${it.take(16).replace('T', ' ')}",
+                                    tr("read from board", "vom Board gelesen") + " · ${it.take(16).replace('T', ' ')}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                             }
+                            AssignedLabels(p.assigned, divergent = p.id in divergent)
                         }
-                        IconButton(onClick = { linkProfile = p }) { Icon(Icons.Default.Router, contentDescription = "Wi-Fi from a router") }
-                        IconButton(onClick = { onFlash(p.id) }) { Icon(Icons.Default.FlashOn, contentDescription = "Flash") }
-                        IconButton(onClick = { confirmDelete = p }) { Icon(Icons.Default.Delete, contentDescription = "Delete") }
+                        IconButton(onClick = { linkProfile = p }) {
+                            // Green: the profile's Wi-Fi is one of the routers on the phone.
+                            Icon(
+                                Icons.Default.Router,
+                                contentDescription = if (router != null) {
+                                    tr("Wi-Fi from router ${router.label}", "WLAN von Router ${router.label}")
+                                } else {
+                                    tr("Wi-Fi from a router", "WLAN von einem Router")
+                                },
+                                tint = if (router != null) StatusColors.ok else LocalContentColor.current,
+                            )
+                        }
+                        IconButton(onClick = { onFlash(p.id) }) { Icon(Icons.Default.FlashOn, contentDescription = tr("Flash", "Flashen")) }
+                        IconButton(onClick = { confirmDelete = p }) { Icon(Icons.Default.Delete, contentDescription = tr("Delete", "Löschen")) }
                     }
                 }
                 }
@@ -202,8 +242,15 @@ fun ProfilesScreen(
     confirmDelete?.let { p ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
-            title = { Text("Delete ${p.name}?") },
-            text = { Text("The profile is removed from this phone. Boards already flashed with it keep their config.") },
+            title = { Text(tr("Delete ${p.name}?", "${p.name} löschen?")) },
+            text = {
+                Text(
+                    tr(
+                        "The profile is removed from this phone. Boards already flashed with it keep their config.",
+                        "Das Profil wird von diesem Handy entfernt. Bereits damit geflashte Boards behalten ihre Konfiguration.",
+                    ),
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
@@ -215,9 +262,94 @@ fun ProfilesScreen(
                         }
                     }
                     confirmDelete = null
-                }) { Text("Delete") }
+                }) { Text(tr("Delete", "Löschen")) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(tr("Cancel", "Abbrechen")) } },
         )
+    }
+}
+
+/**
+ * What the last check of the assignments found (staff assign profiles and routers on the server),
+ * with a button to check again.
+ */
+@Composable
+private fun AssignedStatus(state: AssignedSyncState, divergent: Int, onCheck: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            val checked = state.lastSuccess?.let {
+                java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0).withSecond(0)
+            }
+            Text(
+                when {
+                    state.running -> tr("Checking the configurations assigned to you…", "Die dir zugewiesenen Konfigurationen werden geprüft…")
+                    checked == null -> tr(
+                        "Configurations assigned to you are loaded when you are logged in and online.",
+                        "Dir zugewiesene Konfigurationen werden geladen, sobald du angemeldet und online bist.",
+                    )
+                    else -> tr("Assigned to you", "Dir zugewiesen") + ": " +
+                        trCount(state.profiles, "profile", "profiles", "Profil", "Profile") + ", " +
+                        trCount(state.routers, "router", "routers", "Router", "Router") + " · " +
+                        tr("checked $checked", "geprüft $checked")
+                },
+                style = MaterialTheme.typography.bodySmall,
+            )
+            val c = state.changes
+            if (!state.running && c.changed) {
+                Text(
+                    listOfNotNull(
+                        tr("${c.added} new", "${c.added} neu").takeIf { c.added > 0 },
+                        tr("${c.updated} updated", "${c.updated} aktualisiert").takeIf { c.updated > 0 },
+                        tr("${c.removed} no longer assigned", "${c.removed} nicht mehr zugewiesen").takeIf { c.removed > 0 },
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            if (divergent > 0) {
+                Text(
+                    if (divergent == 1) {
+                        tr(
+                            "1 assigned profile differs from a profile of the same name on this phone – yours was kept.",
+                            "1 zugewiesenes Profil weicht von einem gleichnamigen Profil auf diesem Handy ab – deines bleibt erhalten.",
+                        )
+                    } else {
+                        tr(
+                            "$divergent assigned profiles differ from profiles of the same name on this phone – yours were kept.",
+                            "$divergent zugewiesene Profile weichen von gleichnamigen Profilen auf diesem Handy ab – deine bleiben erhalten.",
+                        )
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = StatusColors.warn,
+                )
+            }
+            state.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        }
+        IconButton(onClick = onCheck, enabled = !state.running) {
+            Icon(Icons.Default.Sync, contentDescription = tr("Check assigned configurations", "Zugewiesene Konfigurationen prüfen"))
+        }
+    }
+}
+
+/** A server copy: "assigned" with its version - and "divergent" when the phone has another profile of that name. */
+@Composable
+private fun AssignedLabels(assigned: AssignedRef?, divergent: Boolean) {
+    assigned ?: return
+    Text(
+        tr("assigned on the server", "auf dem Server zugewiesen") + " · v${assigned.version}" +
+            (assigned.updatedBy?.let { " · $it" } ?: ""),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+    )
+    if (divergent) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Warning, contentDescription = null, tint = StatusColors.warn)
+            Spacer(Modifier.width(4.dp))
+            Text(
+                tr("Divergent: differs from your profile of the same name", "Abweichend: unterscheidet sich von deinem gleichnamigen Profil"),
+                style = MaterialTheme.typography.labelMedium,
+                color = StatusColors.warn,
+            )
+        }
     }
 }

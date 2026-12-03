@@ -1,6 +1,7 @@
 package com.progeo.luaflasher.usb
 
 import com.hoho.android.usbserial.driver.UsbSerialPort
+import com.progeo.lang.tr
 import com.progeo.luaflasher.core.io.SerialPort
 import com.progeo.luaflasher.core.io.SerialPortClosedException
 import kotlinx.coroutines.Dispatchers
@@ -44,8 +45,10 @@ class AndroidSerialPort(private val port: UsbSerialPort) : SerialPort, AutoClose
 
     val isOpen: Boolean get() = running.get() && failure == null
 
-    private fun closedException(): SerialPortClosedException =
-        SerialPortClosedException("USB connection lost: ${failure?.message ?: "closed"}", failure)
+    private fun closedException(): SerialPortClosedException {
+        val reason = failure?.message ?: tr("closed", "geschlossen")
+        return SerialPortClosedException(tr("USB connection lost: $reason", "USB-Verbindung verloren: $reason"), failure)
+    }
 
     override suspend fun write(data: ByteArray) {
         if (!isOpen) throw closedException()

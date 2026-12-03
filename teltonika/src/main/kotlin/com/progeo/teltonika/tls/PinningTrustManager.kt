@@ -1,5 +1,6 @@
 package com.progeo.teltonika.tls
 
+import com.progeo.lang.tr
 import com.progeo.teltonika.api.RouterException
 import okhttp3.OkHttpClient
 import java.security.MessageDigest
@@ -15,7 +16,11 @@ import javax.net.ssl.X509TrustManager
  * from the device label may pin it again.
  */
 class CertificateChangedException(val expected: String, val actual: String) : RouterException(
-    "The router's certificate changed. If it was reset to factory settings, scan its label and trust it again.",
+    tr(
+        "The router's certificate changed. If it was reset to factory settings, scan its label and trust it again.",
+        "Das Zertifikat des Routers hat sich geändert. Falls er auf Werkseinstellungen zurückgesetzt wurde, scann " +
+            "sein Etikett und vertrau ihm erneut.",
+    ),
     "pinned $expected, got $actual",
 )
 

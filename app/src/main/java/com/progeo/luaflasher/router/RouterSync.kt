@@ -62,26 +62,33 @@ class RouterSync(
         flush()
         if (store.hasPending(serial)) return store.get(serial)
         return try {
-            backend.get(serial)?.let { remote ->
-                // Keep what only the phone knows (e.g. secrets the account may not read back).
-                val local = store.get(serial)
-                val merged = if (local == null) remote else remote.copy(
-                    password = remote.password ?: local.password,
-                    pendingPassword = remote.pendingPassword ?: local.pendingPassword,
-                    factoryPassword = remote.factoryPassword ?: local.factoryPassword,
-                    templateWifiKey = remote.templateWifiKey ?: local.templateWifiKey,
-                    access = remote.access?.let { it.copy(wifiKey = it.wifiKey ?: local.access?.wifiKey) } ?: local.access,
-                    pendingAccess = remote.pendingAccess ?: local.pendingAccess,
-                    factoryAccess = remote.factoryAccess?.let { it.copy(wifiKey = it.wifiKey ?: local.factoryAccess?.wifiKey) } ?: local.factoryAccess,
-                    certFingerprint = remote.certFingerprint ?: local.certFingerprint,
-                )
-                store.put(merged)
-            } ?: store.get(serial)
+            backend.get(serial)?.let { remote -> mergeRemote(remote) } ?: store.get(serial)
         } catch (e: BackendUnreachableException) {
             store.get(serial)
         } catch (e: NotLoggedInException) {
             store.get(serial)
         }
+    }
+
+    /**
+     * Takes the backend's [remote] record into the phone's store - unless the phone has unsent
+     * changes for that router (then the phone's copy is newer and stays). What only the phone knows
+     * (e.g. secrets the account may not read back) is kept. Returns the record on the phone.
+     */
+    suspend fun mergeRemote(remote: RouterRecord): RouterRecord? {
+        if (store.hasPending(remote.serial)) return store.get(remote.serial)
+        val local = store.get(remote.serial)
+        val merged = if (local == null) remote else remote.copy(
+            password = remote.password ?: local.password,
+            pendingPassword = remote.pendingPassword ?: local.pendingPassword,
+            factoryPassword = remote.factoryPassword ?: local.factoryPassword,
+            templateWifiKey = remote.templateWifiKey ?: local.templateWifiKey,
+            access = remote.access?.let { it.copy(wifiKey = it.wifiKey ?: local.access?.wifiKey) } ?: local.access,
+            pendingAccess = remote.pendingAccess ?: local.pendingAccess,
+            factoryAccess = remote.factoryAccess?.let { it.copy(wifiKey = it.wifiKey ?: local.factoryAccess?.wifiKey) } ?: local.factoryAccess,
+            certFingerprint = remote.certFingerprint ?: local.certFingerprint,
+        )
+        return store.put(merged)
     }
 
     /** Refreshes every router on the phone, e.g. before driving to a site without network. */

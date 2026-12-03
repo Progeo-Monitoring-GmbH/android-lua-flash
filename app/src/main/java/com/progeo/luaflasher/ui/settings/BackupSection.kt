@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.progeo.core.ui.MessageCard
+import com.progeo.lang.tr
 import com.progeo.core.ui.Section
 import com.progeo.luaflasher.data.BackupContent
 import com.progeo.luaflasher.data.BackupCrypto
@@ -69,20 +70,27 @@ fun BackupSection() {
         val export = pendingExport
         pendingExport = null
         if (uri == null || export == null) return@rememberLauncherForActivityResult
-        busy = "Saving the backup"
+        busy = tr("Saving the backup", "Sicherung wird gespeichert")
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(export.text.toByteArray(Charsets.UTF_8)) }
                     // Read it back: what is on the storage must be exactly what was encrypted and checked.
                     val back = context.contentResolver.openInputStream(uri)!!.use { String(it.readBytes(), Charsets.UTF_8) }
-                    check(back == export.text) { "the saved file differs from the backup" }
+                    check(back == export.text) { tr("the saved file differs from the backup", "die gespeicherte Datei weicht von der Sicherung ab") }
                 }
                 val missing = if (export.missing.isEmpty()) "" else
-                    " NOT in it, because they could not be read: ${export.missing.joinToString()}."
-                message = "Backup saved and checked: ${export.content.summary()}.$missing Keep the file and its password apart." to export.missing.isNotEmpty()
+                    tr(
+                        " NOT in it, because they could not be read: ${export.missing.joinToString()}.",
+                        " NICHT enthalten, weil sie nicht gelesen werden konnten: ${export.missing.joinToString()}.",
+                    )
+                message = tr(
+                    "Backup saved and checked: ${export.content.summary()}.$missing Keep the file and its password apart.",
+                    "Sicherung gespeichert und geprüft: ${export.content.summary()}.$missing Bewahre die Datei und ihr Passwort getrennt auf.",
+                ) to export.missing.isNotEmpty()
             } catch (e: Exception) {
-                message = "The backup could not be saved: ${e.message ?: e.javaClass.simpleName}" to true
+                message = tr("The backup could not be saved", "Die Sicherung konnte nicht gespeichert werden") +
+                    ": ${e.message ?: e.javaClass.simpleName}" to true
             } finally {
                 busy = null
             }
@@ -90,14 +98,14 @@ fun BackupSection() {
     }
 
     fun restore(texts: List<String>, password: CharArray?) {
-        busy = "Restoring"
+        busy = tr("Restoring", "Wird wiederhergestellt")
         scope.launch {
             try {
                 val content = withContext(Dispatchers.Default) {
                     texts.map { BackupContent.read(it, password) ?: throw WrongPasswordException() }.reduce(BackupContent::plus)
                 }
                 message = if (content.isEmpty) {
-                    "The files hold no profiles or routers." to true
+                    tr("The files hold no profiles or routers.", "Die Dateien enthalten keine Profile oder Router.") to true
                 } else {
                     graph.backup.restore(content).message() to false
                 }
@@ -108,7 +116,7 @@ fun BackupSection() {
             } catch (e: StoreUnreadableException) {
                 message = e.message!! to true
             } catch (e: Exception) {
-                message = "Restore failed: ${e.message ?: e.javaClass.simpleName}" to true
+                message = tr("Restore failed", "Wiederherstellen fehlgeschlagen") + ": ${e.message ?: e.javaClass.simpleName}" to true
             } finally {
                 password?.fill(' ')
                 busy = null
@@ -129,7 +137,7 @@ fun BackupSection() {
                                 val n = input.read(buffer)
                                 if (n < 0) break
                                 out.write(buffer, 0, n)
-                                if (out.size() > MAX_FILE) throw BackupFormatException("A file is too large to be a backup.")
+                                if (out.size() > MAX_FILE) throw BackupFormatException(tr("A file is too large to be a backup.", "Eine Datei ist zu groß für eine Sicherung."))
                             }
                             out.toString(Charsets.UTF_8.name())
                         }
@@ -143,24 +151,33 @@ fun BackupSection() {
         }
     }
 
-    Section("Backup") {
+    Section(tr("Backup", "Sicherung")) {
         Text(
-            "Profiles, M5 profiles and routers (with their passwords and the changes the server has not got yet) are " +
-                "only on this phone. Uninstalling the app deletes them. Back them up into a file encrypted with a password, " +
-                "and keep the file somewhere other than this phone.",
+            tr(
+                "Profiles, M5 profiles and routers (with their passwords and the changes the server has not got yet) are " +
+                    "only on this phone. Uninstalling the app deletes them. Back them up into a file encrypted with a password, " +
+                    "and keep the file somewhere other than this phone.",
+                "Profile, M5-Profile und Router (mit ihren Passwörtern und den Änderungen, die der Server noch nicht hat) sind " +
+                    "nur auf diesem Handy. Beim Deinstallieren der App werden sie gelöscht. Sichere sie in eine mit einem Passwort " +
+                    "verschlüsselte Datei und bewahre die Datei woanders als auf diesem Handy auf.",
+            ),
             style = MaterialTheme.typography.bodySmall,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { message = null; askExportPassword = true }, enabled = busy == null, modifier = Modifier.weight(1f)) { Text("Back up…") }
+            Button(onClick = { message = null; askExportPassword = true }, enabled = busy == null, modifier = Modifier.weight(1f)) { Text(tr("Back up…", "Sichern…")) }
             OutlinedButton(
                 onClick = { message = null; open.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) },
                 enabled = busy == null,
                 modifier = Modifier.weight(1f),
-            ) { Text("Restore…") }
+            ) { Text(tr("Restore…", "Wiederherstellen…")) }
         }
         Text(
-            "Restoring adds what is not on the phone yet; nothing on the phone is replaced. It also reads the single " +
-                "profile and router files of a rescue export.",
+            tr(
+                "Restoring adds what is not on the phone yet; nothing on the phone is replaced. It also reads the single " +
+                    "profile and router files of a rescue export.",
+                "Das Wiederherstellen ergänzt, was noch nicht auf dem Handy ist; auf dem Handy wird nichts ersetzt. Es liest " +
+                    "auch die einzelnen Profil- und Router-Dateien eines Rettungsexports.",
+            ),
             style = MaterialTheme.typography.bodySmall,
         )
         busy?.let {
@@ -172,25 +189,32 @@ fun BackupSection() {
 
     if (askExportPassword) {
         PasswordDialog(
-            title = "Backup password",
-            text = "The backup holds Wi-Fi passwords, server tokens and router passwords. It is encrypted with this password; " +
-                "without it nobody can open the file, also not ProGeo. At least $MIN_PASSWORD characters.",
-            confirm = "Encrypt",
+            title = tr("Backup password", "Passwort der Sicherung"),
+            text = tr(
+                "The backup holds Wi-Fi passwords, server tokens and router passwords. It is encrypted with this password; " +
+                    "without it nobody can open the file, also not ProGeo. At least $MIN_PASSWORD characters.",
+                "Die Sicherung enthält WLAN-Passwörter, Server-Tokens und Router-Passwörter. Sie wird mit diesem Passwort " +
+                    "verschlüsselt; ohne es kann niemand die Datei öffnen, auch ProGeo nicht. Mindestens $MIN_PASSWORD Zeichen.",
+            ),
+            confirm = tr("Encrypt", "Verschlüsseln"),
             repeat = true,
             onDismiss = { askExportPassword = false },
             onConfirm = { password ->
                 askExportPassword = false
-                busy = "Encrypting"
+                busy = tr("Encrypting", "Wird verschlüsselt")
                 scope.launch {
                     try {
                         val export = graph.backup.export(password)
                         // Open it again before it is saved: a backup that cannot be read back is no backup.
                         val readBack = withContext(Dispatchers.Default) { BackupContent.read(export.text, password) }
-                        check(readBack == export.content) { "the encrypted backup does not read back the same" }
+                        check(readBack == export.content) {
+                            tr("the encrypted backup does not read back the same", "die verschlüsselte Sicherung liest sich nicht gleich zurück")
+                        }
                         pendingExport = export
                         create.launch("luaflasher-backup-${LocalDate.now()}.json")
                     } catch (e: Exception) {
-                        message = "The backup could not be made: ${e.message ?: e.javaClass.simpleName}" to true
+                        message = tr("The backup could not be made", "Die Sicherung konnte nicht erstellt werden") +
+                            ": ${e.message ?: e.javaClass.simpleName}" to true
                     } finally {
                         password.fill(' ')
                         busy = null
@@ -202,9 +226,9 @@ fun BackupSection() {
 
     pendingImport?.let { texts ->
         PasswordDialog(
-            title = "Password of the backup",
-            text = "The password that was set when the backup was made.",
-            confirm = "Restore",
+            title = tr("Password of the backup", "Passwort der Sicherung"),
+            text = tr("The password that was set when the backup was made.", "Das Passwort, das beim Erstellen der Sicherung gesetzt wurde."),
+            confirm = tr("Restore", "Wiederherstellen"),
             repeat = false,
             onDismiss = { pendingImport = null },
             onConfirm = { password ->
@@ -229,8 +253,8 @@ private fun PasswordDialog(
     var visible by remember { mutableStateOf(false) }
     val problem = when {
         !repeat -> if (password.isEmpty()) "" else null
-        password.length < MIN_PASSWORD -> "At least $MIN_PASSWORD characters."
-        again != password -> "The two entries differ."
+        password.length < MIN_PASSWORD -> tr("At least $MIN_PASSWORD characters.", "Mindestens $MIN_PASSWORD Zeichen.")
+        again != password -> tr("The two entries differ.", "Die beiden Eingaben unterscheiden sich.")
         else -> null
     }
     AlertDialog(
@@ -243,13 +267,13 @@ private fun PasswordDialog(
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("Password") },
+                    label = { Text(tr("Password", "Passwort")) },
                     singleLine = true,
                     visualTransformation = transformation,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                     trailingIcon = {
                         IconButton(onClick = { visible = !visible }) {
-                            Icon(if (visible) Icons.Default.VisibilityOff else Icons.Default.Visibility, contentDescription = "Show")
+                            Icon(if (visible) Icons.Default.VisibilityOff else Icons.Default.Visibility, contentDescription = tr("Show", "Anzeigen"))
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -258,7 +282,7 @@ private fun PasswordDialog(
                     OutlinedTextField(
                         value = again,
                         onValueChange = { again = it },
-                        label = { Text("Repeat the password") },
+                        label = { Text(tr("Repeat the password", "Passwort wiederholen")) },
                         singleLine = true,
                         visualTransformation = transformation,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
@@ -271,6 +295,6 @@ private fun PasswordDialog(
             }
         },
         confirmButton = { TextButton(onClick = { onConfirm(password.toCharArray()) }, enabled = problem == null) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel", "Abbrechen")) } },
     )
 }

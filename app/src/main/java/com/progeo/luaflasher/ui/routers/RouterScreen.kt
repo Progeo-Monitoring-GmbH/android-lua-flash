@@ -51,6 +51,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.progeo.core.ui.MessageCard
+import com.progeo.lang.tr
 import com.progeo.core.ui.Section
 import com.progeo.core.ui.copyToClipboard
 import com.progeo.core.ui.theme.StatusColors
@@ -92,22 +93,32 @@ fun RouterScreen(onBack: () -> Unit, onAntenna: () -> Unit) {
     if (confirmClose) {
         AlertDialog(
             onDismissRequest = { confirmClose = false },
-            title = { Text("Stop \"${s.busy}\"?") },
-            text = { Text("Closing now stops the running step. During a firmware installation, leave the router powered and reconnect later.") },
-            confirmButton = { TextButton(onClick = { confirmClose = false; controller.close() }) { Text("Close anyway") } },
-            dismissButton = { TextButton(onClick = { confirmClose = false }) { Text("Keep open") } },
+            title = { Text(tr("Stop \"${s.busy}\"?", "\"${s.busy}\" abbrechen?")) },
+            text = {
+                Text(
+                    tr(
+                        "Closing now stops the running step. During a firmware installation, leave the router powered and reconnect later.",
+                        "Schließen bricht den laufenden Schritt ab. Lass den Router während einer Firmware-Installation an der " +
+                            "Stromversorgung und verbinde dich später wieder.",
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmClose = false; controller.close() }) { Text(tr("Close anyway", "Trotzdem schließen")) }
+            },
+            dismissButton = { TextButton(onClick = { confirmClose = false }) { Text(tr("Keep open", "Offen lassen")) } },
         )
     }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back", "Zurück")) }
             Column(Modifier.weight(1f)) {
                 Text(s.device?.modelName ?: record?.model ?: "Router", style = MaterialTheme.typography.titleMedium)
                 Text(s.serial ?: "", style = MaterialTheme.typography.bodySmall)
             }
             IconButton(onClick = { if (s.busy != null) confirmClose = true else controller.close() }) {
-                Icon(Icons.Default.Close, contentDescription = "Close session")
+                Icon(Icons.Default.Close, contentDescription = tr("Close session", "Sitzung schließen"))
             }
         }
         LazyColumn(
@@ -147,7 +158,7 @@ fun RouterScreen(onBack: () -> Unit, onAntenna: () -> Unit) {
 
 @Composable
 private fun ConnectionLog(log: List<StepLog>) {
-    Section("Connection") {
+    Section(tr("Connection", "Verbindung")) {
         log.forEach { step ->
             Row(verticalAlignment = Alignment.Top) {
                 when (step.ok) {
@@ -174,17 +185,19 @@ private fun FailedActions(s: RouterUi) {
             OutlinedTextField(
                 value = password,
                 onValueChange = { password = it },
-                label = { Text("Router password") },
+                label = { Text(tr("Router password", "Router-Passwort")) },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Button(onClick = { controller.submitPassword(password) }, enabled = password.isNotEmpty() && s.busy == null) { Text("Log in") }
+            Button(onClick = { controller.submitPassword(password) }, enabled = password.isNotEmpty() && s.busy == null) {
+                Text(tr("Log in", "Anmelden"))
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { controller.retry(Via.WIFI) }, enabled = s.busy == null) { Text("Retry via Wi-Fi") }
-            OutlinedButton(onClick = { controller.retry(Via.CABLE) }, enabled = s.busy == null) { Text("Retry via cable") }
+            Button(onClick = { controller.retry(Via.WIFI) }, enabled = s.busy == null) { Text(tr("Retry via Wi-Fi", "Erneut über WLAN")) }
+            OutlinedButton(onClick = { controller.retry(Via.CABLE) }, enabled = s.busy == null) { Text(tr("Retry via cable", "Erneut über Kabel")) }
         }
     }
 }
@@ -201,35 +214,49 @@ private fun SetupChecklist(s: RouterUi, record: RouterRecord?) {
     var reportOpen by remember { mutableStateOf(false) }
     var chooseProfile by remember { mutableStateOf(false) }
 
-    Section("Setup") {
-        StepRow(SetupStep.BACKUP, s, "Saves the router's configuration before any change.") {
-            TextButton(onClick = { controller.backup() }, enabled = idle) { Text("Save") }
+    Section(tr("Setup", "Einrichtung")) {
+        StepRow(
+            SetupStep.BACKUP,
+            s,
+            tr("Saves the router's configuration before any change.", "Sichert die Konfiguration des Routers vor jeder Änderung."),
+        ) {
+            TextButton(onClick = { controller.backup() }, enabled = idle) { Text(tr("Save", "Sichern")) }
         }
         StepRow(
             SetupStep.FIRMWARE, s,
             when (val c = s.firmwareCheck) {
-                null -> "Installed: ${s.device?.firmware.firmwareShort() ?: "unknown"}"
-                FirmwareCheck.AlreadyInstalled -> "The approved version is installed (${s.device?.firmware.firmwareShort()})."
-                is FirmwareCheck.Ok -> "${s.device?.firmware.firmwareShort()} → ${s.firmwareImage?.version.firmwareShort()}" + if (c.downgrade) " (older version!)" else ""
+                null -> tr("Installed", "Installiert") + ": ${s.device?.firmware.firmwareShort() ?: tr("unknown", "unbekannt")}"
+                FirmwareCheck.AlreadyInstalled -> tr(
+                    "The approved version is installed (${s.device?.firmware.firmwareShort()}).",
+                    "Die freigegebene Version ist installiert (${s.device?.firmware.firmwareShort()}).",
+                )
+                is FirmwareCheck.Ok -> "${s.device?.firmware.firmwareShort()} → ${s.firmwareImage?.version.firmwareShort()}" +
+                    if (c.downgrade) tr(" (older version!)", " (ältere Version!)") else ""
                 is FirmwareCheck.Refused -> c.reason
             },
         ) {
             if (s.firmwareCheck is FirmwareCheck.Ok) {
-                TextButton(onClick = { confirmFirmware = true }, enabled = idle) { Text("Install") }
+                TextButton(onClick = { confirmFirmware = true }, enabled = idle) { Text(tr("Install", "Installieren")) }
             } else {
-                TextButton(onClick = { controller.checkFirmware() }, enabled = idle) { Text("Check") }
+                TextButton(onClick = { controller.checkFirmware() }, enabled = idle) { Text(tr("Check", "Prüfen")) }
             }
         }
         val wifiNow = record?.access ?: record?.factoryAccess
         StepRow(
             SetupStep.WIFI, s,
             when {
-                record?.pendingAccess != null -> "A change to \"${record.pendingAccess.ssid}\" was not confirmed. Set it again."
-                wifiNow?.ssid != null -> "Now: \"${wifiNow.ssid}\"" + if (record?.access == null) " (factory)" else ""
-                else -> "Name and password of the router's Wi-Fi."
+                record?.pendingAccess != null -> tr(
+                    "A change to \"${record.pendingAccess.ssid}\" was not confirmed. Set it again.",
+                    "Eine Änderung auf \"${record.pendingAccess.ssid}\" wurde nicht bestätigt. Setze sie erneut.",
+                )
+                wifiNow?.ssid != null -> tr("Now: \"${wifiNow.ssid}\"", "Jetzt: \"${wifiNow.ssid}\"") +
+                    if (record?.access == null) tr(" (factory)", " (Werkseinstellung)") else ""
+                else -> tr("Name and password of the router's Wi-Fi.", "Name und Passwort des Router-WLANs.")
             },
         ) {
-            TextButton(onClick = { wifiOpen = !wifiOpen }, enabled = idle) { Text(if (wifiOpen) "Cancel" else "Change") }
+            TextButton(onClick = { wifiOpen = !wifiOpen }, enabled = idle) {
+                Text(if (wifiOpen) tr("Cancel", "Abbrechen") else tr("Change", "Ändern"))
+            }
         }
         if (wifiOpen) {
             WifiPanel(
@@ -239,70 +266,102 @@ private fun SetupChecklist(s: RouterUi, record: RouterRecord?) {
             )
         } else if (wifiNow?.ssid != null && record?.pendingAccess == null) {
             TextButton(onClick = { chooseProfile = true }, enabled = idle, modifier = Modifier.padding(start = 28.dp)) {
-                Text("Use this Wi-Fi in a microBOX profile")
+                Text(tr("Use this Wi-Fi in a microBOX profile", "Dieses WLAN in einem microBOX-Profil verwenden"))
             }
         }
         StepRow(
             SetupStep.PASSWORD, s,
             when {
-                record?.pendingPassword != null -> "A password change was not confirmed. Set it again."
-                record?.onFactoryPassword != false -> "The router uses its factory password (printed on its label)."
-                else -> "The router has its own password."
+                record?.pendingPassword != null -> tr(
+                    "A password change was not confirmed. Set it again.",
+                    "Eine Passwortänderung wurde nicht bestätigt. Setze es erneut.",
+                )
+                record?.onFactoryPassword != false -> tr(
+                    "The router uses its factory password (printed on its label).",
+                    "Der Router nutzt sein Werkspasswort (auf seinem Etikett aufgedruckt).",
+                )
+                else -> tr("The router has its own password.", "Der Router hat ein eigenes Passwort.")
             },
         ) {
-            TextButton(onClick = { confirmPassword = true }, enabled = idle) { Text(if (record?.onFactoryPassword == false) "Renew" else "Set") }
+            TextButton(onClick = { confirmPassword = true }, enabled = idle) {
+                Text(if (record?.onFactoryPassword == false) tr("Renew", "Erneuern") else tr("Set", "Setzen"))
+            }
         }
-        StepRow(SetupStep.MOBILE, s, "SIM, network, signal and mobile data.") {
-            TextButton(onClick = { controller.mobileCheck() }, enabled = idle) { Text("Check") }
+        StepRow(SetupStep.MOBILE, s, tr("SIM, network, signal and mobile data.", "SIM, Netz, Signal und mobile Daten.")) {
+            TextButton(onClick = { controller.mobileCheck() }, enabled = idle) { Text(tr("Check", "Prüfen")) }
         }
         if (SetupStep.MOBILE in s.done || s.modems.isNotEmpty()) {
             MobileChecks.of(s.modems, s.interfaces).forEach { CheckLine(it) }
         }
-        StepRow(SetupStep.REPORT, s, "Installation report for the server.") {
-            TextButton(onClick = { reportOpen = true }, enabled = idle) { Text("Send") }
+        StepRow(SetupStep.REPORT, s, tr("Installation report for the server.", "Installationsbericht für den Server.")) {
+            TextButton(onClick = { reportOpen = true }, enabled = idle) { Text(tr("Send", "Senden")) }
         }
     }
 
     if (confirmPassword) {
         AlertDialog(
             onDismissRequest = { confirmPassword = false },
-            title = { Text("Set a new password?") },
+            title = { Text(tr("Set a new password?", "Neues Passwort setzen?")) },
             text = {
                 Text(
-                    "The app creates a random password, stores it on the phone and the server first, then sets it on the router " +
-                        "and logs in with it. Afterwards the label's password no longer works; colleagues get the new one from the server.",
+                    tr(
+                        "The app creates a random password, stores it on the phone and the server first, then sets it on the router " +
+                            "and logs in with it. Afterwards the label's password no longer works; colleagues get the new one from the server.",
+                        "Die App erzeugt ein zufälliges Passwort, speichert es zuerst auf dem Handy und dem Server, setzt es dann am " +
+                            "Router und meldet sich damit an. Danach funktioniert das Passwort vom Etikett nicht mehr; Kollegen " +
+                            "bekommen das neue vom Server.",
+                    ),
                 )
             },
-            confirmButton = { TextButton(onClick = { confirmPassword = false; controller.rotatePassword() }) { Text("Set password") } },
-            dismissButton = { TextButton(onClick = { confirmPassword = false }) { Text("Cancel") } },
+            confirmButton = {
+                TextButton(onClick = { confirmPassword = false; controller.rotatePassword() }) { Text(tr("Set password", "Passwort setzen")) }
+            },
+            dismissButton = { TextButton(onClick = { confirmPassword = false }) { Text(tr("Cancel", "Abbrechen")) } },
         )
     }
     if (confirmFirmware) {
         val downgrade = (s.firmwareCheck as? FirmwareCheck.Ok)?.downgrade == true
         AlertDialog(
             onDismissRequest = { confirmFirmware = false },
-            title = { Text("Install ${s.firmwareImage?.version.firmwareShort()}?") },
-            text = {
+            title = {
                 Text(
-                    (if (downgrade) "This is OLDER than the installed version. " else "") +
-                        "The router keeps its settings, installs the firmware and restarts. This takes several minutes: " +
-                        "keep it powered and stay close.",
+                    tr(
+                        "Install ${s.firmwareImage?.version.firmwareShort()}?",
+                        "${s.firmwareImage?.version.firmwareShort()} installieren?",
+                    ),
                 )
             },
-            confirmButton = { TextButton(onClick = { confirmFirmware = false; controller.installFirmware() }) { Text("Install") } },
-            dismissButton = { TextButton(onClick = { confirmFirmware = false }) { Text("Cancel") } },
+            text = {
+                Text(
+                    (if (downgrade) tr("This is OLDER than the installed version. ", "Diese ist ÄLTER als die installierte Version. ") else "") +
+                        tr(
+                            "The router keeps its settings, installs the firmware and restarts. This takes several minutes: " +
+                                "keep it powered and stay close.",
+                            "Der Router behält seine Einstellungen, installiert die Firmware und startet neu. Das dauert einige " +
+                                "Minuten: Lass ihn an der Stromversorgung und bleib in der Nähe.",
+                        ),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmFirmware = false; controller.installFirmware() }) { Text(tr("Install", "Installieren")) }
+            },
+            dismissButton = { TextButton(onClick = { confirmFirmware = false }) { Text(tr("Cancel", "Abbrechen")) } },
         )
     }
     wifiChange?.let { (ssid, key) ->
         AlertDialog(
             onDismissRequest = { wifiChange = null },
-            title = { Text("Set the Wi-Fi to \"$ssid\"?") },
+            title = { Text(tr("Set the Wi-Fi to \"$ssid\"?", "WLAN auf \"$ssid\" setzen?")) },
             text = {
                 Text(
-                    "Name and password are stored on the phone and the server first, then set on the router. " +
-                        "The router restarts its Wi-Fi: devices on it lose the connection" +
-                        (if (s.via == Via.WIFI) " and the app reconnects with the new values." else ".") +
-                        " Afterwards the Wi-Fi on the label no longer works.",
+                    tr(
+                        "Name and password are stored on the phone and the server first, then set on the router. " +
+                            "The router restarts its Wi-Fi: devices on it lose the connection",
+                        "Name und Passwort werden zuerst auf dem Handy und dem Server gespeichert, dann am Router gesetzt. " +
+                            "Der Router startet sein WLAN neu: Geräte darin verlieren die Verbindung",
+                    ) +
+                        (if (s.via == Via.WIFI) tr(" and the app reconnects with the new values.", " und die App verbindet sich mit den neuen Werten neu.") else ".") +
+                        tr(" Afterwards the Wi-Fi on the label no longer works.", " Danach funktioniert das WLAN vom Etikett nicht mehr."),
                 )
             },
             confirmButton = {
@@ -310,9 +369,9 @@ private fun SetupChecklist(s: RouterUi, record: RouterRecord?) {
                     wifiChange = null
                     wifiOpen = false
                     controller.setWifi(ssid, key)
-                }) { Text("Set Wi-Fi") }
+                }) { Text(tr("Set Wi-Fi", "WLAN setzen")) }
             },
-            dismissButton = { TextButton(onClick = { wifiChange = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { wifiChange = null }) { Text(tr("Cancel", "Abbrechen")) } },
         )
     }
     if (chooseProfile) {
@@ -326,15 +385,26 @@ private fun SetupChecklist(s: RouterUi, record: RouterRecord?) {
         var note by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { reportOpen = false },
-            title = { Text("Installation report") },
+            title = { Text(tr("Installation report", "Installationsbericht")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Router data, firmware, Wi-Fi name and signal values are added automatically.", style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Note (site, mounting, antenna)") }, minLines = 3)
+                    Text(
+                        tr(
+                            "Router data, firmware, Wi-Fi name and signal values are added automatically.",
+                            "Routerdaten, Firmware, WLAN-Name und Signalwerte werden automatisch ergänzt.",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        label = { Text(tr("Note (site, mounting, antenna)", "Notiz (Standort, Montage, Antenne)")) },
+                        minLines = 3,
+                    )
                 }
             },
-            confirmButton = { TextButton(onClick = { reportOpen = false; controller.sendReport(note) }) { Text("Send") } },
-            dismissButton = { TextButton(onClick = { reportOpen = false }) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = { reportOpen = false; controller.sendReport(note) }) { Text(tr("Send", "Senden")) } },
+            dismissButton = { TextButton(onClick = { reportOpen = false }) { Text(tr("Cancel", "Abbrechen")) } },
         )
     }
 }
@@ -343,9 +413,9 @@ private fun SetupChecklist(s: RouterUi, record: RouterRecord?) {
 private fun StepRow(step: SetupStep, s: RouterUi, detail: String, action: @Composable () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (step in s.done) {
-            Icon(Icons.Default.CheckCircle, contentDescription = "done", tint = StatusColors.ok)
+            Icon(Icons.Default.CheckCircle, contentDescription = tr("done", "erledigt"), tint = StatusColors.ok)
         } else {
-            Icon(Icons.Default.RadioButtonUnchecked, contentDescription = "open", tint = MaterialTheme.colorScheme.outline)
+            Icon(Icons.Default.RadioButtonUnchecked, contentDescription = tr("open", "offen"), tint = MaterialTheme.colorScheme.outline)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -367,26 +437,28 @@ private fun WifiPanel(currentSsid: String, idle: Boolean, onSet: (ssid: String, 
             OutlinedTextField(
                 value = ssid,
                 onValueChange = { ssid = it },
-                label = { Text("Wi-Fi name (SSID)") },
+                label = { Text(tr("Wi-Fi name (SSID)", "WLAN-Name (SSID)")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
                 value = key,
                 onValueChange = { key = it },
-                label = { Text("Wi-Fi password") },
+                label = { Text(tr("Wi-Fi password", "WLAN-Passwort")) },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 trailingIcon = {
-                    IconButton(onClick = { key = Passwords.generate(12) }) { Icon(Icons.Default.Refresh, contentDescription = "New random password") }
+                    IconButton(onClick = { key = Passwords.generate(12) }) {
+                        Icon(Icons.Default.Refresh, contentDescription = tr("New random password", "Neues zufälliges Passwort"))
+                    }
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
             if (problem != null && (ssid.isNotEmpty() || key.isNotEmpty())) {
                 Text(problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
-            Button(onClick = { onSet(ssid, key) }, enabled = idle && problem == null) { Text("Set Wi-Fi") }
+            Button(onClick = { onSet(ssid, key) }, enabled = idle && problem == null) { Text(tr("Set Wi-Fi", "WLAN setzen")) }
         }
     }
 }
@@ -413,9 +485,9 @@ fun qualityColor(q: SignalQuality, fallback: Color): Color = when (q) {
 @Composable
 private fun SignalSection(s: RouterUi, onAntenna: () -> Unit) {
     val modem = s.modems.firstOrNull()
-    Section("Signal") {
+    Section(tr("Signal", "Signal")) {
         if (modem == null) {
-            Text("No modem reported.", style = MaterialTheme.typography.bodySmall)
+            Text(tr("No modem reported.", "Kein Modem gemeldet."), style = MaterialTheme.typography.bodySmall)
         } else {
             val q = modem.signal.quality
             Text(q.label, style = MaterialTheme.typography.headlineSmall, color = qualityColor(q, MaterialTheme.colorScheme.error))
@@ -433,7 +505,7 @@ private fun SignalSection(s: RouterUi, onAntenna: () -> Unit) {
         OutlinedButton(onClick = onAntenna) {
             Icon(Icons.Default.SettingsInputAntenna, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("Antenna mode")
+            Text(tr("Antenna mode", "Antennenmodus"))
         }
     }
 }
@@ -458,24 +530,26 @@ private fun SystemSection(s: RouterUi, record: RouterRecord?) {
     }
     val d = s.device
     Section("Router") {
-        Field("Model", d?.modelName ?: record?.model)
-        Field("Product code", d?.productCode ?: record?.productCode)
-        Field("Serial number", d?.serial ?: record?.serial)
+        Field(tr("Model", "Modell"), d?.modelName ?: record?.model)
+        Field(tr("Product code", "Produktcode"), d?.productCode ?: record?.productCode)
+        Field(tr("Serial number", "Seriennummer"), d?.serial ?: record?.serial)
         Field("MAC", d?.mac ?: record?.mac)
         Field("IMEI", s.modems.firstOrNull()?.imei ?: record?.imei)
         Field("Firmware", d?.firmware ?: record?.firmware)
         Field("Hardware", d?.hardwareRevision)
-        Field("Uptime", d?.uptimeSeconds?.let { "%dd %02dh %02dm".format(it / 86400, it / 3600 % 24, it / 60 % 60) })
-        Field("Logged in with", s.loginKind?.label)
-        Field("Certificate", record?.certFingerprint?.take(23)?.let { "$it…" })
+        Field(tr("Uptime", "Laufzeit"), d?.uptimeSeconds?.let { "%dd %02dh %02dm".format(it / 86400, it / 3600 % 24, it / 60 % 60) })
+        Field(tr("Logged in with", "Angemeldet mit"), s.loginKind?.label)
+        Field(tr("Certificate", "Zertifikat"), record?.certFingerprint?.take(23)?.let { "$it…" })
         val password = record?.password ?: record?.factoryPassword
         if (password != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Password", style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(130.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("Password", "Passwort"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(130.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(if (reveal) password else mask(password), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
                 if (canReveal) {
-                    TextButton(onClick = { reveal = !reveal }) { Text(if (reveal) "Hide" else "Show") }
-                    TextButton(onClick = { copyToClipboard(context, "Router password", password, sensitive = true) }) { Text("Copy") }
+                    TextButton(onClick = { reveal = !reveal }) { Text(if (reveal) tr("Hide", "Verbergen") else tr("Show", "Anzeigen")) }
+                    TextButton(onClick = { copyToClipboard(context, tr("Router password", "Router-Passwort"), password, sensitive = true) }) {
+                        Text(tr("Copy", "Kopieren"))
+                    }
                 }
             }
         }
@@ -485,35 +559,35 @@ private fun SystemSection(s: RouterUi, record: RouterRecord?) {
 @Composable
 private fun MobileSection(s: RouterUi) {
     if (s.modems.isEmpty()) return
-    Section("SIM and mobile") {
+    Section(tr("SIM and mobile", "SIM und Mobilfunk")) {
         s.modems.forEach { m ->
             Field("Modem", listOfNotNull(m.name, m.id).joinToString(" "))
-            Field("Active SIM", m.activeSim)
-            Field("SIM state", m.simState)
+            Field(tr("Active SIM", "Aktive SIM"), m.activeSim)
+            Field(tr("SIM state", "SIM-Status"), m.simState)
             Field("PIN", m.pinState)
             Field("ICCID", m.iccid)
             Field("IMSI", m.imsi)
-            Field("Operator", m.operator)
-            Field("Network", listOfNotNull(m.technology, m.band, m.registration).joinToString(" · "))
-            Field("Cell", m.cellId)
-            Field("Temperature", m.temperature?.let { "%.0f °C".format(it) })
+            Field(tr("Operator", "Netzbetreiber"), m.operator)
+            Field(tr("Network", "Netz"), listOfNotNull(m.technology, m.band, m.registration).joinToString(" · "))
+            Field(tr("Cell", "Zelle"), m.cellId)
+            Field(tr("Temperature", "Temperatur"), m.temperature?.let { "%.0f °C".format(it) })
         }
     }
 }
 
 @Composable
 private fun NetworkSection(s: RouterUi) {
-    Section("Network") {
+    Section(tr("Network", "Netzwerk")) {
         s.interfaces.forEach { i ->
             val state = when (i.up) {
-                true -> "up"
-                false -> "down"
+                true -> tr("up", "aktiv")
+                false -> tr("down", "inaktiv")
                 null -> "?"
             }
             Field(i.name, listOfNotNull(state, i.ipv4, i.protocol, i.rxBytes?.let { "rx ${it / 1024} KB" }, i.txBytes?.let { "tx ${it / 1024} KB" }).joinToString(" · "))
         }
-        Text("Connected devices (${s.leases.size})", style = MaterialTheme.typography.bodyMedium)
-        s.leases.forEach { l -> Field(l.hostname ?: "device", listOfNotNull(l.ip, l.mac).joinToString(" · ")) }
+        Text(tr("Connected devices (${s.leases.size})", "Verbundene Geräte (${s.leases.size})"), style = MaterialTheme.typography.bodyMedium)
+        s.leases.forEach { l -> Field(l.hostname ?: tr("device", "Gerät"), listOfNotNull(l.ip, l.mac).joinToString(" · ")) }
     }
 }
 
@@ -521,20 +595,27 @@ private fun NetworkSection(s: RouterUi) {
 private fun MoreSection(s: RouterUi) {
     val controller = LocalContext.current.graph.router
     var confirmReboot by remember { mutableStateOf(false) }
-    Section("More") {
+    Section(tr("More", "Mehr")) {
         s.statusErrors.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { controller.refresh() }, enabled = s.busy == null) { Text("Refresh") }
-            OutlinedButton(onClick = { confirmReboot = true }, enabled = s.busy == null) { Text("Restart router") }
+            OutlinedButton(onClick = { controller.refresh() }, enabled = s.busy == null) { Text(tr("Refresh", "Aktualisieren")) }
+            OutlinedButton(onClick = { confirmReboot = true }, enabled = s.busy == null) { Text(tr("Restart router", "Router neu starten")) }
         }
     }
     if (confirmReboot) {
         AlertDialog(
             onDismissRequest = { confirmReboot = false },
-            title = { Text("Restart the router?") },
-            text = { Text("The connection drops for one to two minutes; the app reconnects.") },
-            confirmButton = { TextButton(onClick = { confirmReboot = false; controller.reboot() }) { Text("Restart") } },
-            dismissButton = { TextButton(onClick = { confirmReboot = false }) { Text("Cancel") } },
+            title = { Text(tr("Restart the router?", "Router neu starten?")) },
+            text = {
+                Text(
+                    tr(
+                        "The connection drops for one to two minutes; the app reconnects.",
+                        "Die Verbindung bricht für ein bis zwei Minuten ab; die App verbindet sich neu.",
+                    ),
+                )
+            },
+            confirmButton = { TextButton(onClick = { confirmReboot = false; controller.reboot() }) { Text(tr("Restart", "Neu starten")) } },
+            dismissButton = { TextButton(onClick = { confirmReboot = false }) { Text(tr("Cancel", "Abbrechen")) } },
         )
     }
 }

@@ -60,9 +60,18 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // The app is English; progeo-core also ships the other languages of manuSensor, which would mix in on such phones.
+    // The app speaks German and English (Lang.kt, res/xml/locales_config.xml); progeo-core also ships the other
+    // languages of manuSensor, which would mix in on such phones.
     androidResources {
-        localeFilters += listOf("en")
+        localeFilters += listOf("en", "de")
+    }
+
+    // The texts tests compare are the English ones (Lang), whatever the build machine's language.
+    testOptions {
+        unitTests.all {
+            it.systemProperty("user.language", "en")
+            it.systemProperty("user.country", "US")
+        }
     }
 
     buildFeatures {
@@ -145,6 +154,7 @@ configurations.configureEach {
 }
 
 dependencies {
+    implementation(project(":lang"))
     implementation(project(":core"))
     implementation(libs.progeo.core)
     implementation(project(":teltonika"))

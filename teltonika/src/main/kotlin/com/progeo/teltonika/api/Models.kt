@@ -1,5 +1,6 @@
 package com.progeo.teltonika.api
 
+import com.progeo.lang.tr
 import com.progeo.teltonika.firmware.FirmwareVersion
 import com.progeo.teltonika.label.RouterLabels
 import kotlinx.serialization.json.JsonArray
@@ -59,12 +60,15 @@ data class DeviceInfo(
     }
 }
 
-enum class SignalQuality(val label: String) {
-    EXCELLENT("Excellent"),
-    GOOD("Good"),
-    FAIR("Fair"),
-    POOR("Poor"),
-    NONE("No signal"),
+enum class SignalQuality(private val en: String, private val de: String) {
+    EXCELLENT("Excellent", "Sehr gut"),
+    GOOD("Good", "Gut"),
+    FAIR("Fair", "Mittel"),
+    POOR("Poor", "Schwach"),
+    NONE("No signal", "Kein Signal"),
+    ;
+
+    val label: String get() = tr(en, de)
 }
 
 /** LTE signal values of one modem. */

@@ -23,6 +23,7 @@ dependencies {
     api(libs.kotlinx.coroutines.core)
     api(libs.kotlinx.serialization.json)
     api(libs.okhttp)
+    api(project(":lang"))
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.test)
@@ -32,5 +33,8 @@ dependencies {
 }
 
 tasks.test {
+    // The texts tests compare are the English ones (Lang), whatever the build machine's language.
+    systemProperty("user.language", "en")
+    systemProperty("user.country", "US")
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }

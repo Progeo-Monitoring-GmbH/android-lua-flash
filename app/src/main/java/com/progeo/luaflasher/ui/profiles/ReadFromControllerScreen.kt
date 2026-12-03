@@ -34,6 +34,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.progeo.core.ui.MessageCard
+import com.progeo.lang.tr
 import com.progeo.core.ui.Section
 import com.progeo.luaflasher.AppGraph
 import com.progeo.luaflasher.core.FlasherException
@@ -79,8 +80,10 @@ fun ReadFromControllerScreen(onBack: () -> Unit, onSaved: (String) -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text("Read from controller") },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+            title = { Text(tr("Read from controller", "Vom Controller lesen")) },
+            navigationIcon = {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back", "Zurück")) }
+            },
         )
         Column(
             Modifier
@@ -89,21 +92,28 @@ fun ReadFromControllerScreen(onBack: () -> Unit, onSaved: (String) -> Unit) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Section("Connected board (USB)") {
+            Section(tr("Connected board (USB)", "Angeschlossenes Board (USB)")) {
                 Text(
-                    "Plug the board in with the OTG adapter (boot jumper removed, own power supply). " +
-                        "The app reads its config/device_config.lua and saves it as a profile named after the device hash.",
+                    tr(
+                        "Plug the board in with the OTG adapter (boot jumper removed, own power supply). " +
+                            "The app reads its config/device_config.lua and saves it as a profile named after the device hash.",
+                        "Schließe das Board über den OTG-Adapter an (Boot-Jumper entfernt, eigene Stromversorgung). " +
+                            "Die App liest seine config/device_config.lua und speichert sie als Profil, benannt nach dem Device-Hash.",
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text(
-                    devices.firstOrNull()?.let { "Adapter: ${it.label}" } ?: "No USB serial adapter found. Use an OTG adapter and a data cable.",
+                    devices.firstOrNull()?.let { "Adapter: ${it.label}" } ?: tr(
+                        "No USB serial adapter found. Use an OTG adapter and a data cable.",
+                        "Kein USB-Seriell-Adapter gefunden. Verwende einen OTG-Adapter und ein Datenkabel.",
+                    ),
                     color = if (devices.isEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                 )
                 Button(
                     onClick = { vm.read(graph, onSaved) },
                     enabled = !vm.busy && devices.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Read config from board") }
+                ) { Text(tr("Read config from board", "Konfiguration vom Board lesen")) }
                 vm.status?.let { status ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(24.dp))

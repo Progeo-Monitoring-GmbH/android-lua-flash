@@ -37,6 +37,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.progeo.lang.tr
+import com.progeo.lang.trCount
 import com.progeo.luaflasher.core.bundle.BundleFormat
 import com.progeo.luaflasher.data.AppSettings
 import com.progeo.luaflasher.flash.FlashState
@@ -78,7 +80,14 @@ fun HomeScreen(onFlash: () -> Unit, onBundles: () -> Unit) {
         ) {
             Text("LUA Flasher", style = MaterialTheme.typography.headlineMedium)
 
-            if (sync.appTooOld) MessageCard("Update the app: this release list needs a newer app version. Bundles already on the phone still work.")
+            if (sync.appTooOld) {
+                MessageCard(
+                    tr(
+                        "Update the app: this release list needs a newer app version. Bundles already on the phone still work.",
+                        "Aktualisiere die App: Diese Release-Liste braucht eine neuere App-Version. Bundles, die schon auf dem Handy sind, funktionieren weiter.",
+                    ),
+                )
+            }
 
             // Readiness card (PLAN.md section 4, step 2)
             Card(Modifier.fillMaxWidth()) {
@@ -86,35 +95,58 @@ fun HomeScreen(onFlash: () -> Unit, onBundles: () -> Unit) {
                     if (newest != null) {
                         StatusLine(
                             Icons.Default.CheckCircle,
-                            "Ready offline: ${newest.release} (fw ${newest.firmware}) · ${profiles.size} profile${if (profiles.size == 1) "" else "s"}",
+                            tr("Ready offline", "Offline bereit") + ": ${newest.release} (fw ${newest.firmware}) · " +
+                                trCount(profiles.size, "profile", "profiles", "Profil", "Profile"),
                             StatusColors.ok,
                         )
-                        if (!newest.signed) Text("unsigned developer bundle", color = MaterialTheme.colorScheme.error)
+                        if (!newest.signed) Text(tr("unsigned developer bundle", "unsigniertes Entwickler-Bundle"), color = MaterialTheme.colorScheme.error)
                     } else {
-                        StatusLine(Icons.Default.CloudDownload, "No firmware on the phone yet. Connect to the internet and pull to sync.", StatusColors.warn)
+                        StatusLine(
+                            Icons.Default.CloudDownload,
+                            tr(
+                                "No firmware on the phone yet. Connect to the internet and pull to sync.",
+                                "Noch keine Firmware auf dem Handy. Verbinde dich mit dem Internet und zieh nach unten zum Synchronisieren.",
+                            ),
+                            StatusColors.warn,
+                        )
                     }
                     if (missingLatest && channelLatest != null) {
                         if (channelLatest.configSchema > BundleFormat.SUPPORTED_CONFIG_SCHEMA) {
-                            StatusLine(Icons.Default.CloudDownload, "Release ${channelLatest.release} needs a newer version of this app. Update the app.", StatusColors.warn)
+                            StatusLine(
+                                Icons.Default.CloudDownload,
+                                tr(
+                                    "Release ${channelLatest.release} needs a newer version of this app. Update the app.",
+                                    "Release ${channelLatest.release} braucht eine neuere Version dieser App. Aktualisiere die App.",
+                                ),
+                                StatusColors.warn,
+                            )
                         } else {
-                            StatusLine(Icons.Default.CloudDownload, "Newer release available (${channelLatest.release}) — download before going on site", StatusColors.warn)
+                            StatusLine(
+                                Icons.Default.CloudDownload,
+                                tr(
+                                    "Newer release available (${channelLatest.release}) — download before going on site",
+                                    "Neueres Release verfügbar (${channelLatest.release}) — vor dem Einsatz vor Ort herunterladen",
+                                ),
+                                StatusColors.warn,
+                            )
                         }
                     }
                     if (sync.notPublished) {
-                        Text("Nothing is released in the ${sync.channelName} channel yet.", style = MaterialTheme.typography.bodySmall)
+                        Text(tr("Nothing is released in the ${sync.channelName} channel yet.", "Im Kanal ${sync.channelName} ist noch nichts veröffentlicht."), style = MaterialTheme.typography.bodySmall)
                     }
                     sync.downloading?.let {
-                        Text("Downloading $it", style = MaterialTheme.typography.bodySmall)
+                        Text(tr("Downloading $it", "Lade $it herunter"), style = MaterialTheme.typography.bodySmall)
                         LinearProgressIndicator(progress = { sync.downloadProgress }, modifier = Modifier.fillMaxWidth())
                     }
                     val last = sync.lastSuccess?.let { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it)) }
                     Text(
-                        "Channel ${sync.channelName.ifEmpty { settings.channel }}" + (last?.let { " · synced $it" } ?: ""),
+                        tr("Channel", "Kanal") + " ${sync.channelName.ifEmpty { settings.channel }}" +
+                            (last?.let { " · " + tr("synced $it", "synchronisiert $it") } ?: ""),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { scope.launch { graph.sync.sync() } }, enabled = !sync.running) { Text("Sync now") }
+                        OutlinedButton(onClick = { scope.launch { graph.sync.sync() } }, enabled = !sync.running) { Text(tr("Sync now", "Jetzt synchronisieren")) }
                         OutlinedButton(onClick = onBundles) { Text("Bundles") }
                     }
                 }
@@ -131,7 +163,7 @@ fun HomeScreen(onFlash: () -> Unit, onBundles: () -> Unit) {
                         Icon(Icons.Default.Usb, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            devices.firstOrNull()?.label?.let { "Adapter: $it" } ?: "No USB adapter connected",
+                            devices.firstOrNull()?.label?.let { "Adapter: $it" } ?: tr("No USB adapter connected", "Kein USB-Adapter angeschlossen"),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -139,7 +171,7 @@ fun HomeScreen(onFlash: () -> Unit, onBundles: () -> Unit) {
                     Button(onClick = onFlash, enabled = active || usable.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.FlashOn, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text(if (active) "Continue the running flash" else "Flash a board")
+                        Text(if (active) tr("Continue the running flash", "Zum laufenden Flashvorgang") else tr("Flash a board", "Board flashen"))
                     }
                 }
             }

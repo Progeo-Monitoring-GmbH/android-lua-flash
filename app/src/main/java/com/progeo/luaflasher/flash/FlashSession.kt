@@ -3,6 +3,7 @@ package com.progeo.luaflasher.flash
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
+import com.progeo.lang.tr
 import com.progeo.luaflasher.core.DeviceConfigException
 import com.progeo.luaflasher.core.FlasherException
 import com.progeo.luaflasher.core.bundle.flashSegments
@@ -123,7 +124,14 @@ class FlashSession(
      */
     suspend fun start(job: FlashJob, device: SerialDevice) {
         check(!_state.value.isWorking) { "a flash is running" }
-        if (portBusy()) throw FlasherException("An M5 job holds the USB port. Wait until it has finished.")
+        if (portBusy()) {
+            throw FlasherException(
+                tr(
+                    "An M5 job holds the USB port. Wait until it has finished.",
+                    "Ein M5-Auftrag belegt den USB-Port. Warte, bis er fertig ist.",
+                ),
+            )
+        }
         close()
         logBuffer.setLength(0)
         _log.value = ""
@@ -138,7 +146,7 @@ class FlashSession(
         try {
             LuaTableParser.parse(lua)
         } catch (e: LuaParseException) {
-            throw DeviceConfigException(e.message ?: "syntax error")
+            throw DeviceConfigException(e.message ?: tr("syntax error", "Syntaxfehler"))
         }
         this.job = job
         this.mode = job.options.mode
@@ -186,11 +194,19 @@ class FlashSession(
                 throw e
             } catch (e: SerialPortClosedException) {
                 closePort()
-                fail("USB connection lost. Plug the cable in again and tap Retry.", e.message, phase)
+                fail(
+                    tr(
+                        "USB connection lost. Plug the cable in again and tap Retry.",
+                        "USB-Verbindung verloren. Steck das Kabel wieder ein und tippe auf Erneut versuchen.",
+                    ),
+                    e.message,
+                    phase,
+                )
             } catch (e: FlasherException) {
                 fail(e.userMessage, e.message, phase)
             } catch (e: Exception) {
-                fail("Unexpected error: ${e.message ?: e.javaClass.simpleName}", e.stackTraceToString(), phase)
+                val error = e.message ?: e.javaClass.simpleName
+                fail(tr("Unexpected error: $error", "Unerwarteter Fehler: $error"), e.stackTraceToString(), phase)
             }
         }
     }

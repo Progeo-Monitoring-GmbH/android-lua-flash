@@ -1,5 +1,6 @@
 package com.progeo.luaflasher.m5
 
+import com.progeo.lang.tr
 import com.progeo.luaflasher.core.FlasherException
 import com.progeo.luaflasher.core.SignatureException
 import com.progeo.luaflasher.core.bundle.SignatureVerifier
@@ -128,7 +129,12 @@ class M5FirmwareStore(
     /** Opens a release on the phone: signature and contents are checked again. */
     suspend fun open(id: String): M5Bundle = withContext(Dispatchers.IO) {
         val data = zip(id).takeIf { it.isFile }?.readBytes()
-            ?: throw FlasherException("Firmware $id is not on the phone. Connect to the internet and download it.")
+            ?: throw FlasherException(
+                tr(
+                    "Firmware $id is not on the phone. Connect to the internet and download it.",
+                    "Firmware $id ist nicht auf dem Handy. Verbinde dich mit dem Internet und lade sie herunter.",
+                ),
+            )
         verifier.verify(data, sig(id).readText(), "M5 release $id")
         M5Bundles.open(data).also {
             if (it.manifest.bundleId != id) throw SignatureException("zip $id contains ${it.manifest.bundleId}")

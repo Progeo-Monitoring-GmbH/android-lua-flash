@@ -1,5 +1,6 @@
 package com.progeo.luaflasher.core.config
 
+import com.progeo.lang.tr
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -149,41 +150,73 @@ object ConfigValidator {
             val value = values[field.path]?.takeIf { it.isNotEmpty() } ?: continue
             when (field.kind) {
                 FieldKind.NUMBER -> if (!LuaJson.isNumber(value)) {
-                    issues += ConfigIssue(field.path, Severity.ERROR, "must be a number")
+                    issues += ConfigIssue(field.path, Severity.ERROR, tr("must be a number", "muss eine Zahl sein"))
                 }
                 FieldKind.BOOLEAN -> if (value.trim().lowercase() !in setOf("true", "false")) {
-                    issues += ConfigIssue(field.path, Severity.ERROR, "must be true or false")
+                    issues += ConfigIssue(field.path, Severity.ERROR, tr("must be true or false", "muss true oder false sein"))
                 }
                 FieldKind.STRING -> Unit
             }
         }
 
         if (effective("device.device_hash").isNullOrBlank()) {
-            issues += ConfigIssue("device.device_hash", Severity.ERROR, "the device hash is required")
+            issues += ConfigIssue(
+                "device.device_hash",
+                Severity.ERROR,
+                tr("the device hash is required", "der Device-Hash ist erforderlich"),
+            )
         }
         effective("measurement.interval_sec")?.toDoubleOrNull()?.let {
-            if (it < 60) issues += ConfigIssue("measurement.interval_sec", Severity.ERROR, "must be at least 60 seconds")
+            if (it < 60) {
+                issues += ConfigIssue(
+                    "measurement.interval_sec",
+                    Severity.ERROR,
+                    tr("must be at least 60 seconds", "muss mindestens 60 Sekunden sein"),
+                )
+            }
         }
         // Configs from older boards may hold other values; they still flash, but get flagged.
         for (path in ConfigChoices.paths) {
             val value = values[path]?.takeIf { it.isNotEmpty() } ?: continue
             if (LuaJson.isNumber(value) && ConfigChoices.find(path, value) == null) {
                 val allowed = ConfigChoices.of(path)!!.joinToString(", ") { it.label }
-                issues += ConfigIssue(path, Severity.WARNING, "$value is not one of the supported values ($allowed)")
+                issues += ConfigIssue(
+                    path,
+                    Severity.WARNING,
+                    tr(
+                        "$value is not one of the supported values ($allowed)",
+                        "$value ist keiner der unterstützten Werte ($allowed)",
+                    ),
+                )
             }
         }
         val portalPwd = effective("portal.pwd").orEmpty()
         if (portalPwd.isNotEmpty() && portalPwd.length < 8) {
-            issues += ConfigIssue("portal.pwd", Severity.ERROR, "must be empty or at least 8 characters")
+            issues += ConfigIssue(
+                "portal.pwd",
+                Severity.ERROR,
+                tr("must be empty or at least 8 characters", "muss leer sein oder mindestens 8 Zeichen haben"),
+            )
         }
         val token = effective("control.token").orEmpty()
         val url = effective("control.url").orEmpty()
         if (token.isNotEmpty() && !url.startsWith("https://")) {
-            issues += ConfigIssue("control.url", Severity.WARNING, "the token is sent unencrypted; use an https:// URL")
+            issues += ConfigIssue(
+                "control.url",
+                Severity.WARNING,
+                tr(
+                    "the token is sent unencrypted; use an https:// URL",
+                    "das Token wird unverschlüsselt gesendet; nutze eine https://-URL",
+                ),
+            )
         }
         val wifiPwd = effective("wifi.pwd").orEmpty()
         if (wifiPwd.isNotEmpty() && effective("wifi.ssid").isNullOrEmpty()) {
-            issues += ConfigIssue("wifi.ssid", Severity.WARNING, "a Wi-Fi password without SSID is ignored")
+            issues += ConfigIssue(
+                "wifi.ssid",
+                Severity.WARNING,
+                tr("a Wi-Fi password without SSID is ignored", "ein WLAN-Passwort ohne SSID wird ignoriert"),
+            )
         }
         return issues
     }

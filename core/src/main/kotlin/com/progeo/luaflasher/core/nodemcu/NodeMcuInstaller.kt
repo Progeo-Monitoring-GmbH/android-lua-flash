@@ -1,5 +1,6 @@
 package com.progeo.luaflasher.core.nodemcu
 
+import com.progeo.lang.tr
 import com.progeo.luaflasher.core.DeviceConfigException
 import com.progeo.luaflasher.core.FlasherException
 import com.progeo.luaflasher.core.LfsReloadException
@@ -42,16 +43,19 @@ data class InstallOptions(
     val bootWatchMs: Long = 20_000,
 )
 
-enum class InstallStep(val label: String) {
-    CHECK("Checking the board"),
-    CLEAN("Cleaning the filesystem"),
-    RESTART_IDLE("Restarting without the app"),
-    UPLOAD_LFS("Uploading the code image"),
-    LOAD_LFS("Loading the code image"),
-    UPLOAD_CONFIG("Uploading the configuration"),
-    WRITE_VERSION("Writing fw.version"),
-    UPLOAD_INIT("Uploading init.lua"),
-    BOOT_WATCH("Watching the first boot"),
+enum class InstallStep(private val en: String, private val de: String) {
+    CHECK("Checking the board", "Prüfe das Board"),
+    CLEAN("Cleaning the filesystem", "Räume das Dateisystem auf"),
+    RESTART_IDLE("Restarting without the app", "Starte ohne die App neu"),
+    UPLOAD_LFS("Uploading the code image", "Lade das Code-Image hoch"),
+    LOAD_LFS("Loading the code image", "Lade das Code-Image"),
+    UPLOAD_CONFIG("Uploading the configuration", "Lade die Konfiguration hoch"),
+    WRITE_VERSION("Writing fw.version", "Schreibe fw.version"),
+    UPLOAD_INIT("Uploading init.lua", "Lade init.lua hoch"),
+    BOOT_WATCH("Watching the first boot", "Beobachte den ersten Start"),
+    ;
+
+    val label: String get() = tr(en, de)
 }
 
 data class InstallProgress(val step: InstallStep, val fraction: Float, val detail: String = "")

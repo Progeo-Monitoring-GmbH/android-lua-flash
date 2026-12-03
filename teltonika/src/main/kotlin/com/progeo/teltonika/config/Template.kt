@@ -1,5 +1,6 @@
 package com.progeo.teltonika.config
 
+import com.progeo.lang.tr
 import com.progeo.teltonika.api.RouterException
 import com.progeo.teltonika.api.RutosClient
 import com.progeo.teltonika.api.flag
@@ -126,7 +127,13 @@ object TemplateEngine {
         overrides: Map<String, Map<String, JsonElement>> = emptyMap(),
     ): RouterTemplate {
         fun fill(text: String): String = PLACEHOLDER.replace(text) { m ->
-            variables[m.groupValues[1]] ?: throw TemplateException("The template needs '{${m.groupValues[1]}}', which this router does not have.")
+            val name = m.groupValues[1]
+            variables[name] ?: throw TemplateException(
+                tr(
+                    "The template needs '{$name}', which this router does not have.",
+                    "Die Vorlage braucht '{$name}', das dieser Router nicht hat.",
+                ),
+            )
         }
 
         fun fill(e: JsonElement): JsonElement = when {
@@ -199,7 +206,12 @@ object TemplateEngine {
     /** A config answer is the section object, or a one-element list holding it. */
     private fun sectionObject(data: JsonElement): JsonObject = when (data) {
         is JsonObject -> data
-        is JsonArray -> data.singleOrNull() as? JsonObject ?: throw TemplateException("The endpoint returned a list, not one config section.")
+        is JsonArray -> data.singleOrNull() as? JsonObject ?: throw TemplateException(
+            tr(
+                "The endpoint returned a list, not one config section.",
+                "Der Endpunkt hat eine Liste geliefert, keinen einzelnen Konfigurationsabschnitt.",
+            ),
+        )
         else -> JsonObject(emptyMap())
     }
 

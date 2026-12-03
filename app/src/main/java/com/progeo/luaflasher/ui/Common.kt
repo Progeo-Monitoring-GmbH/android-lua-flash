@@ -3,6 +3,7 @@ package com.progeo.luaflasher.ui
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
+import com.progeo.lang.tr
 import java.io.File
 
 /** Shares a text file (log, boot log) through the system share sheet. */
@@ -15,7 +16,7 @@ fun shareText(context: Context, fileName: String, text: String) {
         .setType("text/plain")
         .putExtra(Intent.EXTRA_STREAM, uri)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    context.startActivity(Intent.createChooser(intent, "Share log"))
+    context.startActivity(Intent.createChooser(intent, tr("Share log", "Log teilen")))
 }
 
 fun formatBytes(bytes: Long): String = when {

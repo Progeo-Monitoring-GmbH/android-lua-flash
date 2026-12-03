@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.progeo.lang.tr
 import com.progeo.luaflasher.BuildConfig
 import com.progeo.core.auth.AuthState
 import com.progeo.luaflasher.data.AppSettings
@@ -56,9 +57,9 @@ fun SettingsScreen(onImpressum: () -> Unit) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        Text("Settings", style = MaterialTheme.typography.headlineMedium)
+        Text(tr("Settings", "Einstellungen"), style = MaterialTheme.typography.headlineMedium)
 
-        Section("Release channel") {
+        Section(tr("Release channel", "Release-Kanal")) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppSettings.CHANNELS.forEach { channel ->
                     FilterChip(
@@ -74,19 +75,20 @@ fun SettingsScreen(onImpressum: () -> Unit) {
                     )
                 }
             }
-            Text("Releases are downloaded from ${settings.baseUrl}", style = MaterialTheme.typography.bodySmall)
+            Text(tr("Releases are downloaded from ${settings.baseUrl}", "Releases werden von ${settings.baseUrl} geladen"), style = MaterialTheme.typography.bodySmall)
         }
 
-        Section("ProGeo account") {
+        Section(tr("ProGeo account", "ProGeo-Konto")) {
             when (val a = auth) {
                 // Not shown in practice: the app sits behind the login (AuthGate).
-                AuthState.LoggedOut -> Text("Not signed in.", style = MaterialTheme.typography.bodySmall)
+                AuthState.LoggedOut -> Text(tr("Not signed in.", "Nicht angemeldet."), style = MaterialTheme.typography.bodySmall)
                 is AuthState.LoggedIn -> Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "Signed in as ${a.username ?: "?"}" + if (a.claims?.isDemo == true) " (demo, read-only)" else "",
+                        tr("Signed in as ${a.username ?: "?"}", "Angemeldet als ${a.username ?: "?"}") +
+                            if (a.claims?.isDemo == true) tr(" (demo, read-only)", " (Demo, nur lesen)") else "",
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = { scope.launch { graph.backend.logout() } }) { Text("Log out") }
+                    TextButton(onClick = { scope.launch { graph.backend.logout() } }) { Text(tr("Log out", "Abmelden")) }
                 }
             }
             Text("Server: ${settings.backendUrl}", style = MaterialTheme.typography.bodySmall)
@@ -94,37 +96,45 @@ fun SettingsScreen(onImpressum: () -> Unit) {
 
         BackupSection()
 
-        Section("Boards") {
+        Section(tr("Boards", "Boards")) {
             SwitchRow(
-                "Board has auto-reset (DTR/RTS)",
-                "Our boards do not: set the jumper and press RST by hand. Turn on for boards with the classic reset circuit.",
+                tr("Board has auto-reset (DTR/RTS)", "Board hat Auto-Reset (DTR/RTS)"),
+                tr(
+                    "Our boards do not: set the jumper and press RST by hand. Turn on for boards with the classic reset circuit.",
+                    "Unsere Boards haben das nicht: Jumper setzen und RST von Hand drücken. Einschalten für Boards mit der klassischen Reset-Schaltung.",
+                ),
                 settings.autoReset,
             ) { scope.launch { graph.settings.setAutoReset(it) } }
         }
 
-        if (SettingsRepository.DEVELOPER_MODE_AVAILABLE) Section("Developer") {
+        if (SettingsRepository.DEVELOPER_MODE_AVAILABLE) Section(tr("Developer", "Entwickler")) {
             SwitchRow(
-                "Developer mode",
-                "Allows importing unsigned bundles and changing the server. Unsigned bundles are marked everywhere.",
+                tr("Developer mode", "Entwicklermodus"),
+                tr(
+                    "Allows importing unsigned bundles and changing the server. Unsigned bundles are marked everywhere.",
+                    "Erlaubt das Importieren unsignierter Bundles und das Ändern des Servers. Unsignierte Bundles werden überall markiert.",
+                ),
                 settings.developerMode,
             ) { scope.launch { graph.settings.setDeveloperMode(it) } }
             if (settings.developerMode) {
                 OutlinedTextField(
                     value = baseUrl,
                     onValueChange = { baseUrl = it },
-                    label = { Text("Base URL") },
+                    label = { Text(tr("Base URL", "Basis-URL")) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row {
-                    TextButton(onClick = { scope.launch { graph.settings.setBaseUrl(baseUrl) } }, enabled = baseUrl.startsWith("http")) { Text("Save") }
-                    TextButton(onClick = { scope.launch { graph.settings.setBaseUrl(AppSettings.DEFAULT_BASE_URL) } }) { Text("Reset to api.progeo.com") }
+                    TextButton(onClick = { scope.launch { graph.settings.setBaseUrl(baseUrl) } }, enabled = baseUrl.startsWith("http")) { Text(tr("Save", "Speichern")) }
+                    TextButton(onClick = { scope.launch { graph.settings.setBaseUrl(AppSettings.DEFAULT_BASE_URL) } }) {
+                        Text(tr("Reset to api.progeo.com", "Auf api.progeo.com zurücksetzen"))
+                    }
                 }
                 OutlinedTextField(
                     value = backendUrl,
                     onValueChange = { backendUrl = it },
-                    label = { Text("Backend URL (login)") },
+                    label = { Text(tr("Backend URL (login)", "Backend-URL (Anmeldung)")) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),
@@ -139,21 +149,21 @@ fun SettingsScreen(onImpressum: () -> Unit) {
                             }
                         },
                         enabled = backendUrl.startsWith("https://") && backendUrl.trimEnd('/') != settings.backendUrl.trimEnd('/'),
-                    ) { Text("Save (logs out)") }
+                    ) { Text(tr("Save (logs out)", "Speichern (meldet ab)")) }
                     TextButton(onClick = {
                         scope.launch {
                             graph.backend.logout()
                             graph.settings.setBackendUrl(AppSettings.DEFAULT_BACKEND_URL)
                         }
-                    }) { Text("Reset") }
+                    }) { Text(tr("Reset", "Zurücksetzen")) }
                 }
             }
         }
 
-        Section("About") {
+        Section(tr("About", "Über die App")) {
             Text("LUA Flasher ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-            Text("Signing keys: ${graph.publicKeys.keys.keys.joinToString()}", style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = onImpressum) { Text("Impressum & open-source licenses") }
+            Text(tr("Signing keys", "Signaturschlüssel") + ": ${graph.publicKeys.keys.keys.joinToString()}", style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = onImpressum) { Text(tr("Impressum & open-source licenses", "Impressum & Open-Source-Lizenzen")) }
         }
     }
 }

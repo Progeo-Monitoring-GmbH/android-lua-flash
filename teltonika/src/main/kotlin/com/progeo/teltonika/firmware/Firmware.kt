@@ -1,5 +1,6 @@
 package com.progeo.teltonika.firmware
 
+import com.progeo.lang.tr
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -79,7 +80,12 @@ data class FirmwareChannel(
 
         fun parse(bytes: ByteArray): FirmwareChannel {
             val channel = json.decodeFromString<FirmwareChannel>(String(bytes, Charsets.UTF_8))
-            require(channel.format <= SUPPORTED_FORMAT) { "firmware channel format ${channel.format} is newer than this app" }
+            require(channel.format <= SUPPORTED_FORMAT) {
+                tr(
+                    "firmware channel format ${channel.format} is newer than this app",
+                    "Format ${channel.format} der Firmware-Liste ist neuer als diese App",
+                )
+            }
             return channel
         }
     }
@@ -131,19 +137,46 @@ object FirmwarePolicy {
      */
     fun check(image: FirmwareImage, model: String?, current: FirmwareVersion?): FirmwareCheck {
         if (model != null && image.models.none { it.equals(model, ignoreCase = true) }) {
-            return FirmwareCheck.Refused("This firmware is not for the $model.")
+            return FirmwareCheck.Refused(tr("This firmware is not for the $model.", "Diese Firmware ist nicht für den $model."))
         }
-        if (current == null) return FirmwareCheck.Refused("The router did not report its firmware version.")
+        if (current == null) {
+            return FirmwareCheck.Refused(
+                tr("The router did not report its firmware version.", "Der Router hat seine Firmware-Version nicht gemeldet."),
+            )
+        }
         if (model == null && current.family == null) {
-            return FirmwareCheck.Refused("The router reported neither its model nor its firmware family.")
+            return FirmwareCheck.Refused(
+                tr(
+                    "The router reported neither its model nor its firmware family.",
+                    "Der Router hat weder sein Modell noch seine Firmware-Familie gemeldet.",
+                ),
+            )
         }
         if (current.family != null && !current.family.equals(image.family, ignoreCase = true)) {
-            return FirmwareCheck.Refused("This firmware is for ${image.family}, the router runs ${current.family}.")
+            return FirmwareCheck.Refused(
+                tr(
+                    "This firmware is for ${image.family}, the router runs ${current.family}.",
+                    "Diese Firmware ist für ${image.family}, auf dem Router läuft ${current.family}.",
+                ),
+            )
         }
-        val target = image.parsedVersion ?: return FirmwareCheck.Refused("The firmware version '${image.version}' is not readable.")
+        val target = image.parsedVersion ?: return FirmwareCheck.Refused(
+            tr(
+                "The firmware version '${image.version}' is not readable.",
+                "Die Firmware-Version '${image.version}' ist nicht lesbar.",
+            ),
+        )
         if (target.compareTo(current) == 0) return FirmwareCheck.AlreadyInstalled
         image.minFrom?.let(FirmwareVersion::parse)?.let { min ->
-            if (current < min) return FirmwareCheck.Refused("Update to ${min.short} first; ${current.short} cannot go straight to ${target.short}.")
+            if (current < min) {
+                return FirmwareCheck.Refused(
+                    tr(
+                        "Update to ${min.short} first; ${current.short} cannot go straight to ${target.short}.",
+                        "Aktualisiere zuerst auf ${min.short}; ${current.short} kann nicht direkt auf ${target.short} " +
+                            "wechseln.",
+                    ),
+                )
+            }
         }
         return FirmwareCheck.Ok(downgrade = target < current)
     }

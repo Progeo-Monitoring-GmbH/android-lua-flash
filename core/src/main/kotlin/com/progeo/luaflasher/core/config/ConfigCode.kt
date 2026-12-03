@@ -1,5 +1,6 @@
 package com.progeo.luaflasher.core.config
 
+import com.progeo.lang.tr
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -18,21 +19,29 @@ object ConfigCode {
     /** Reads [text] and checks it against [template]: known sections, right types, sane values. */
     fun parse(text: String, template: ConfigTemplate): Result {
         val s = text.trim()
-        if (s.isEmpty()) return Result.Invalid("The code is empty.")
-        val config = read(s)?.let { normalize(it, template) } ?: return Result.Invalid("The code holds no device config.")
+        if (s.isEmpty()) return Result.Invalid(tr("The code is empty.", "Der Code ist leer."))
+        val config = read(s)?.let { normalize(it, template) }
+            ?: return Result.Invalid(tr("The code holds no device config.", "Der Code enthält keine Gerätekonfiguration."))
 
         val known = template.root.fields.map { it.name }.toSet() - ConfigTemplate.SKIPPED_TABLES
         if (config.keys.none { it in known }) {
-            return Result.Invalid("The code holds no device config (none of ${known.joinToString()}).")
+            val sections = known.joinToString()
+            return Result.Invalid(
+                tr(
+                    "The code holds no device config (none of $sections).",
+                    "Der Code enthält keine Gerätekonfiguration (keiner von $sections).",
+                ),
+            )
         }
         val values = LuaJson.flatten(config)
-        if (values.isEmpty()) return Result.Invalid("The code holds no values.")
+        if (values.isEmpty()) return Result.Invalid(tr("The code holds no values.", "Der Code enthält keine Werte."))
 
         // Only what the code itself gets wrong; a missing device hash is fine for a partial config.
         val errors = ConfigValidator.validate(template, values)
             .filter { it.severity == Severity.ERROR && it.path != DeviceConfigBuilder.DEVICE_HASH }
         if (errors.isNotEmpty()) {
-            return Result.Invalid("The config in the code is invalid: " + errors.joinToString("; ") { "${it.path} ${it.message}" })
+            val list = errors.joinToString("; ") { "${it.path} ${it.message}" }
+            return Result.Invalid(tr("The config in the code is invalid: $list", "Die Konfiguration im Code ist ungültig: $list"))
         }
         return Result.Valid(config, values.keys.toList())
     }

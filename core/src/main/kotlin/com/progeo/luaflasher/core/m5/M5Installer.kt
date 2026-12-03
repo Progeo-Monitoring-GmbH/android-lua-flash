@@ -1,12 +1,17 @@
 package com.progeo.luaflasher.core.m5
 
+import com.progeo.lang.tr
 import com.progeo.luaflasher.core.FlasherException
 import com.progeo.luaflasher.core.io.SerialPort
 import com.progeo.luaflasher.core.micropython.MicroPythonFiles
 import com.progeo.luaflasher.core.micropython.RawRepl
 
 class NotAnM5Exception(detail: String) : FlasherException(
-    "This board does not look like an M5 with the ProGeo MicroPython firmware (UIFlow2 on the CoreS3 needed).",
+    tr(
+        "This board does not look like an M5 with the ProGeo MicroPython firmware (UIFlow2 on the CoreS3 needed).",
+        "Dieses Board sieht nicht nach einem M5 mit der ProGeo-MicroPython-Firmware aus (UIFlow2 auf dem CoreS3 " +
+            "nötig).",
+    ),
     detail,
 )
 
@@ -24,13 +29,16 @@ data class M5DeviceInfo(
     val autostart: Boolean,
 )
 
-enum class M5Step(val label: String) {
-    CONNECT("Connecting to the M5"),
-    COPY("Copying the firmware"),
-    ACTIVATE("Switching to the new files"),
-    AUTOSTART("Setting up the start at boot"),
-    CONFIG("Writing config.py"),
-    RESTART("Restarting the M5"),
+enum class M5Step(private val en: String, private val de: String) {
+    CONNECT("Connecting to the M5", "Verbinde mit dem M5"),
+    COPY("Copying the firmware", "Kopiere die Firmware"),
+    ACTIVATE("Switching to the new files", "Wechsle zu den neuen Dateien"),
+    AUTOSTART("Setting up the start at boot", "Richte den Start beim Booten ein"),
+    CONFIG("Writing config.py", "Schreibe config.py"),
+    RESTART("Restarting the M5", "Starte den M5 neu"),
+    ;
+
+    val label: String get() = tr(en, de)
 }
 
 /**
@@ -113,7 +121,7 @@ class M5Installer(
     /** Writes [config] as `config.py` (checked, then renamed into place). Returns the previous file, if any. */
     suspend fun writeConfig(config: M5Config): String? {
         val problems = config.problems()
-        if (problems.isNotEmpty()) throw M5ConfigException("The M5 config is incomplete: ${problems.joinToString("; ")}")
+        if (problems.isNotEmpty()) throw M5ConfigException(M5Config.incomplete(problems))
         onStep(M5Step.CONFIG)
         val previous = files.read(M5Config.DEVICE_PATH)?.toString(Charsets.UTF_8)
         files.mkdirs(M5Config.DEVICE_PATH.substringBeforeLast('/'))

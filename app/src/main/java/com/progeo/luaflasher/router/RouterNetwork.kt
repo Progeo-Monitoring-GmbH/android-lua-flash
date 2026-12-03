@@ -8,6 +8,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.wifi.WifiNetworkSpecifier
 import android.os.Build
+import com.progeo.lang.tr
 import com.progeo.teltonika.api.RouterException
 import com.progeo.teltonika.tls.PinningTrustManager
 import kotlinx.coroutines.delay
@@ -20,11 +21,20 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 class RouterWifiException(ssid: String) : RouterException(
-    "The phone could not join the Wi-Fi \"$ssid\". Is the router on and close by? Allow the connection when Android asks.",
+    tr(
+        "The phone could not join the Wi-Fi \"$ssid\". Is the router on and close by? Allow the connection when Android asks.",
+        "Das Handy konnte sich nicht mit dem WLAN \"$ssid\" verbinden. Ist der Router an und in der Nähe? Erlaube die " +
+            "Verbindung, wenn Android fragt.",
+    ),
     "WifiNetworkSpecifier for $ssid unavailable",
 )
 
-class NoCableException : RouterException("No network cable found. Connect the router with a USB Ethernet adapter.")
+class NoCableException : RouterException(
+    tr(
+        "No network cable found. Connect the router with a USB Ethernet adapter.",
+        "Kein Netzwerkkabel gefunden. Schließ den Router mit einem USB-Ethernet-Adapter an.",
+    ),
+)
 
 /** The network to the router, and the router's address on it. */
 data class RouterLink(val network: Network, val gateway: String?, val viaCable: Boolean)

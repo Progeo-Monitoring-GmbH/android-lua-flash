@@ -1,5 +1,6 @@
 package com.progeo.luaflasher.core.m5
 
+import com.progeo.lang.tr
 import com.progeo.luaflasher.core.FlasherException
 
 class M5ConfigException(userMessage: String, detail: String? = null) : FlasherException(userMessage, detail)
@@ -75,14 +76,43 @@ class M5Config private constructor(val values: Map<String, M5Value>) {
         val out = ArrayList<String>()
         val need = REQUIRED + if (rs485Enabled) REQUIRED_RS485 else emptyList()
         val missing = need.filter { it !in values }
-        if (missing.isNotEmpty()) out += "missing ${missing.joinToString()}"
-        for (name in STRING_KEYS) values[name]?.let { if (it !is M5Value.Str) out += "$name must be text" }
-        for (name in INT_KEYS) values[name]?.let { if (it !is M5Value.Int) out += "$name must be a whole number" }
-        projectId?.let { if (!it.all(Char::isDigit) || it.isEmpty()) out += "PLATFORM_PROJECT_ID must be digits" }
-        string("PLATFORM_PATH")?.let { if (!it.endsWith("sample/")) out += "PLATFORM_PATH must end with sample/" }
-        (values["PLATFORM_PULLDOWN"] as? M5Value.Int)?.let { if (it.value !in PULLDOWNS) out += "PLATFORM_PULLDOWN must be one of ${PULLDOWNS.joinToString()}" }
-        if (values["PLATFORM_TOKEN"]?.let { it is M5Value.Str && it.value.isNotBlank() } == false) out += "PLATFORM_TOKEN is empty"
-        string("ALARM_NUMBER")?.let { if (it.isNotEmpty() && !ALARM_NUMBER.matches(it)) out += "ALARM_NUMBER must be international (+49… or 0049…)" }
+        if (missing.isNotEmpty()) {
+            val names = missing.joinToString()
+            out += tr("missing $names", "fehlt: $names")
+        }
+        for (name in STRING_KEYS) {
+            values[name]?.let { if (it !is M5Value.Str) out += tr("$name must be text", "$name muss Text sein") }
+        }
+        for (name in INT_KEYS) {
+            values[name]?.let {
+                if (it !is M5Value.Int) out += tr("$name must be a whole number", "$name muss eine ganze Zahl sein")
+            }
+        }
+        projectId?.let {
+            if (!it.all(Char::isDigit) || it.isEmpty()) {
+                out += tr("PLATFORM_PROJECT_ID must be digits", "PLATFORM_PROJECT_ID darf nur Ziffern enthalten")
+            }
+        }
+        string("PLATFORM_PATH")?.let {
+            if (!it.endsWith("sample/")) out += tr("PLATFORM_PATH must end with sample/", "PLATFORM_PATH muss auf sample/ enden")
+        }
+        (values["PLATFORM_PULLDOWN"] as? M5Value.Int)?.let {
+            if (it.value !in PULLDOWNS) {
+                val allowed = PULLDOWNS.joinToString()
+                out += tr("PLATFORM_PULLDOWN must be one of $allowed", "PLATFORM_PULLDOWN muss einer von $allowed sein")
+            }
+        }
+        if (values["PLATFORM_TOKEN"]?.let { it is M5Value.Str && it.value.isNotBlank() } == false) {
+            out += tr("PLATFORM_TOKEN is empty", "PLATFORM_TOKEN ist leer")
+        }
+        string("ALARM_NUMBER")?.let {
+            if (it.isNotEmpty() && !ALARM_NUMBER.matches(it)) {
+                out += tr(
+                    "ALARM_NUMBER must be international (+49… or 0049…)",
+                    "ALARM_NUMBER muss international sein (+49… oder 0049…)",
+                )
+            }
+        }
         return out
     }
 
@@ -157,15 +187,27 @@ class M5Config private constructor(val values: Map<String, M5Value>) {
                 val line = raw.trim()
                 if (line.isEmpty() || line.startsWith("#")) return@forEachIndexed
                 val m = ASSIGNMENT.matchEntire(line)
-                    ?: throw M5ConfigException("Line ${index + 1} of the M5 config is not understood.", "line ${index + 1}: $raw")
+                    ?: throw M5ConfigException(
+                        tr(
+                            "Line ${index + 1} of the M5 config is not understood.",
+                            "Zeile ${index + 1} der M5-Konfiguration ist nicht verständlich.",
+                        ),
+                        "line ${index + 1}: $raw",
+                    )
                 val (name, expr) = m.destructured
                 values[name] = try {
                     Expr(expr, values).parse()
                 } catch (e: IllegalArgumentException) {
-                    throw M5ConfigException("Line ${index + 1} of the M5 config is not understood: ${e.message}", "line ${index + 1}: $raw")
+                    throw M5ConfigException(
+                        tr(
+                            "Line ${index + 1} of the M5 config is not understood: ${e.message}",
+                            "Zeile ${index + 1} der M5-Konfiguration ist nicht verständlich: ${e.message}",
+                        ),
+                        "line ${index + 1}: $raw",
+                    )
                 }
             }
-            if (values.isEmpty()) throw M5ConfigException("The M5 config is empty.")
+            if (values.isEmpty()) throw M5ConfigException(tr("The M5 config is empty.", "Die M5-Konfiguration ist leer."))
             return M5Config(values)
         }
 
@@ -173,8 +215,14 @@ class M5Config private constructor(val values: Map<String, M5Value>) {
         fun parseValid(text: String): M5Config {
             val config = parse(text)
             val problems = config.problems()
-            if (problems.isNotEmpty()) throw M5ConfigException("The M5 config is incomplete: ${problems.joinToString("; ")}")
+            if (problems.isNotEmpty()) throw M5ConfigException(incomplete(problems))
             return config
+        }
+
+        /** The message for a config with [problems] (from [problems]). */
+        fun incomplete(problems: List<String>): String {
+            val list = problems.joinToString("; ")
+            return tr("The M5 config is incomplete: $list", "Die M5-Konfiguration ist unvollständig: $list")
         }
     }
 }
@@ -196,6 +244,8 @@ internal fun pyString(s: String): String = buildString {
     append('"')
 }
 
+private val unterminatedText: String get() = tr("unterminated text", "nicht abgeschlossener Text")
+
 /** One right-hand side: terms joined by `+`, then an optional `# comment`. */
 private class Expr(private val s: String, private val known: Map<String, M5Value>) {
     private var i = 0
@@ -213,12 +263,14 @@ private class Expr(private val s: String, private val known: Map<String, M5Value
             break
         }
         skipSpace()
-        require(i == s.length || s[i] == '#') { "unexpected '${s.substring(i)}'" }
+        require(i == s.length || s[i] == '#') { tr("unexpected '${s.substring(i)}'", "unerwartetes '${s.substring(i)}'") }
         if (terms.size == 1) return terms[0]
         return when {
             terms.all { it is M5Value.Str } -> M5Value.Str(terms.joinToString("") { (it as M5Value.Str).value })
             terms.all { it is M5Value.Int } -> M5Value.Int(terms.sumOf { (it as M5Value.Int).value })
-            else -> throw IllegalArgumentException("cannot add text and numbers")
+            else -> throw IllegalArgumentException(
+                tr("cannot add text and numbers", "Text und Zahlen können nicht addiert werden"),
+            )
         }
     }
 
@@ -227,13 +279,13 @@ private class Expr(private val s: String, private val known: Map<String, M5Value
     }
 
     private fun term(): M5Value {
-        require(i < s.length) { "value missing" }
+        require(i < s.length) { tr("value missing", "Wert fehlt") }
         val c = s[i]
         return when {
             c == '"' || c == '\'' -> string(c)
             c == '-' || c.isDigit() -> number()
             c.isLetter() || c == '_' -> name()
-            else -> throw IllegalArgumentException("unexpected '$c'")
+            else -> throw IllegalArgumentException(tr("unexpected '$c'", "unerwartetes '$c'"))
         }
     }
 
@@ -242,7 +294,9 @@ private class Expr(private val s: String, private val known: Map<String, M5Value
         if (s[i] == '-') i++
         while (i < s.length && (s[i].isDigit() || s[i] == '_')) i++
         val text = s.substring(start, i).replace("_", "")
-        require(text.isNotEmpty() && text != "-" && (i == s.length || !s[i].isLetterOrDigit() && s[i] != '.')) { "not a whole number" }
+        require(text.isNotEmpty() && text != "-" && (i == s.length || !s[i].isLetterOrDigit() && s[i] != '.')) {
+            tr("not a whole number", "keine ganze Zahl")
+        }
         return M5Value.Int(text.toLong())
     }
 
@@ -253,7 +307,7 @@ private class Expr(private val s: String, private val known: Map<String, M5Value
             "True" -> M5Value.Bool(true)
             "False" -> M5Value.Bool(false)
             "None" -> M5Value.None
-            else -> known[n] ?: throw IllegalArgumentException("$n is not defined above")
+            else -> known[n] ?: throw IllegalArgumentException(tr("$n is not defined above", "$n ist weiter oben nicht definiert"))
         }
     }
 
@@ -261,30 +315,30 @@ private class Expr(private val s: String, private val known: Map<String, M5Value
         i++
         val out = StringBuilder()
         while (true) {
-            require(i < s.length) { "unterminated text" }
+            require(i < s.length) { unterminatedText }
             val c = s[i++]
             if (c == quote) break
             if (c != '\\') {
                 out.append(c)
                 continue
             }
-            require(i < s.length) { "unterminated text" }
+            require(i < s.length) { unterminatedText }
             when (val e = s[i++]) {
                 'n' -> out.append('\n')
                 'r' -> out.append('\r')
                 't' -> out.append('\t')
                 '\\', '"', '\'', '/' -> out.append(e)
                 'u' -> {
-                    require(i + 4 <= s.length) { "bad \\u escape" }
+                    require(i + 4 <= s.length) { tr("bad \\u escape", "fehlerhaftes \\u-Escape") }
                     out.append(s.substring(i, i + 4).toInt(16).toChar())
                     i += 4
                 }
                 'x' -> {
-                    require(i + 2 <= s.length) { "bad \\x escape" }
+                    require(i + 2 <= s.length) { tr("bad \\x escape", "fehlerhaftes \\x-Escape") }
                     out.append(s.substring(i, i + 2).toInt(16).toChar())
                     i += 2
                 }
-                else -> throw IllegalArgumentException("unknown escape \\$e")
+                else -> throw IllegalArgumentException(tr("unknown escape \\$e", "unbekanntes Escape \\$e"))
             }
         }
         return M5Value.Str(out.toString())

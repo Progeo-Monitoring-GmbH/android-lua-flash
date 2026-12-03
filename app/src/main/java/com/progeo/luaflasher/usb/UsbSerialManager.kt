@@ -11,6 +11,7 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import com.hoho.android.usbserial.driver.UsbSerialDriver
 import com.hoho.android.usbserial.driver.UsbSerialProber
+import com.progeo.lang.tr
 import com.progeo.luaflasher.core.FlasherException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,12 +19,25 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
-class NoUsbDeviceException : FlasherException("No USB serial adapter found. Use an OTG adapter and a data cable.")
+class NoUsbDeviceException : FlasherException(
+    tr(
+        "No USB serial adapter found. Use an OTG adapter and a data cable.",
+        "Kein USB-Seriell-Adapter gefunden. Nutze einen OTG-Adapter und ein Datenkabel.",
+    ),
+)
 
-class UsbPermissionDeniedException : FlasherException("USB access was denied. Unplug, plug in again, allow access.")
+class UsbPermissionDeniedException : FlasherException(
+    tr(
+        "USB access was denied. Unplug, plug in again, allow access.",
+        "Der USB-Zugriff wurde verweigert. Abstecken, wieder einstecken, Zugriff erlauben.",
+    ),
+)
 
 class UsbOpenException(detail: String) : FlasherException(
-    "The USB adapter could not be opened. Unplug it, plug it in again and retry.",
+    tr(
+        "The USB adapter could not be opened. Unplug it, plug it in again and retry.",
+        "Der USB-Adapter konnte nicht geöffnet werden. Steck ihn ab, wieder ein und versuch es erneut.",
+    ),
     detail,
 )
 

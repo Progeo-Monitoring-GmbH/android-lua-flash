@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.progeo.core.ui.theme.ProGeoColors
+import com.progeo.lang.tr
 import com.progeo.luaflasher.graph
 import com.progeo.teltonika.api.SignalQuality
 import kotlinx.coroutines.delay
@@ -84,12 +85,12 @@ fun AntennaScreen(onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-            Text("Antenna mode", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back", "Zurück")) }
+            Text(tr("Antenna mode", "Antennenmodus"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             IconButton(onClick = { sound = !sound }) {
                 Icon(
                     if (sound) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                    contentDescription = if (sound) "Sound off" else "Sound on",
+                    contentDescription = if (sound) tr("Sound off", "Ton aus") else tr("Sound on", "Ton an"),
                 )
             }
         }
@@ -103,7 +104,7 @@ fun AntennaScreen(onBack: () -> Unit) {
         )
         LinearProgressIndicator(progress = { signal?.level ?: 0f }, modifier = Modifier.fillMaxWidth().height(16.dp))
         Text(
-            signal?.rsrp?.let { "RSRP $it dBm" } ?: signal?.rssi?.let { "RSSI $it dBm" } ?: "waiting for values…",
+            signal?.rsrp?.let { "RSRP $it dBm" } ?: signal?.rssi?.let { "RSSI $it dBm" } ?: tr("waiting for values…", "warte auf Werte…"),
             style = MaterialTheme.typography.headlineMedium,
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
@@ -117,17 +118,20 @@ fun AntennaScreen(onBack: () -> Unit) {
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
         Text(
-            listOfNotNull(modem?.operator, modem?.technology, modem?.band, modem?.cellId?.let { "cell $it" }).joinToString(" · "),
+            listOfNotNull(modem?.operator, modem?.technology, modem?.band, modem?.cellId?.let { tr("cell $it", "Zelle $it") }).joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
         val best = s.signalHistory.mapNotNull { it.rsrp }.maxOrNull()
         best?.let {
-            Text("Best so far: RSRP $it dBm", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.align(Alignment.CenterHorizontally))
+            Text(tr("Best so far: RSRP $it dBm", "Bisher am besten: RSRP $it dBm"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.align(Alignment.CenterHorizontally))
         }
         History(s.signalHistory.map { it.level }, Modifier.fillMaxWidth().weight(1f))
         Text(
-            "Move the antenna slowly and wait a few seconds at each spot. Good: RSRP above -90 dBm and SINR above 13 dB.",
+            tr(
+                "Move the antenna slowly and wait a few seconds at each spot. Good: RSRP above -90 dBm and SINR above 13 dB.",
+                "Bewege die Antenne langsam und warte an jeder Stelle einige Sekunden. Gut: RSRP über -90 dBm und SINR über 13 dB.",
+            ),
             style = MaterialTheme.typography.bodySmall,
         )
     }

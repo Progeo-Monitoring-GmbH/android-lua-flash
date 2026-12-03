@@ -1,5 +1,6 @@
 package com.progeo.luaflasher.data
 
+import com.progeo.lang.tr
 import com.progeo.luaflasher.core.BundleException
 import com.progeo.luaflasher.core.bundle.Bundle
 import com.progeo.luaflasher.core.bundle.BundleFormat
@@ -78,10 +79,11 @@ class BundleStore(private val root: File) {
                 val bytes = zip.readBytes()
                 val bundle = BundleValidator.validate(bytes)
                 val manifest = bundle.manifest
+                val damaged = tr("The bundle is damaged.", "Das Bundle ist beschädigt.")
                 if (expectedId != null && manifest.bundleId != expectedId) {
-                    throw BundleException("The bundle is damaged.", "bundle.json says ${manifest.bundleId}, channel says $expectedId")
+                    throw BundleException(damaged, "bundle.json says ${manifest.bundleId}, channel says $expectedId")
                 }
-                if (!SAFE_ID.matches(manifest.bundleId)) throw BundleException("The bundle is damaged.", "bad bundle id ${manifest.bundleId}")
+                if (!SAFE_ID.matches(manifest.bundleId)) throw BundleException(damaged, "bad bundle id ${manifest.bundleId}")
                 val existing = get(manifest.bundleId)
                 val stored = StoredBundle(
                     id = manifest.bundleId,
@@ -105,7 +107,9 @@ class BundleStore(private val root: File) {
                 File(tmp, META).writeText(BundleFormat.json.encodeToString(StoredBundle.serializer(), stored))
                 val dir = File(root, manifest.bundleId)
                 dir.deleteRecursively()
-                if (!tmp.renameTo(dir)) throw BundleException("The bundle could not be saved.", "rename failed")
+                if (!tmp.renameTo(dir)) {
+                    throw BundleException(tr("The bundle could not be saved.", "Das Bundle konnte nicht gespeichert werden."), "rename failed")
+                }
                 _bundles.value = scan()
                 stored
             }
@@ -113,10 +117,17 @@ class BundleStore(private val root: File) {
 
     /** Loads a stored bundle for flashing: re-checks the zip's SHA-256, then its contents. */
     suspend fun load(id: String): Bundle = withContext(Dispatchers.IO) {
-        val meta = get(id) ?: throw BundleException("The bundle is no longer on the phone.", id)
+        val meta = get(id)
+            ?: throw BundleException(tr("The bundle is no longer on the phone.", "Das Bundle ist nicht mehr auf dem Handy."), id)
         val bytes = File(File(root, id), ZIP).readBytes()
         if (sha256Hex(bytes) != meta.sha256) {
-            throw BundleException("The stored bundle is damaged. Delete it and download it again.", "SHA-256 of $id changed")
+            throw BundleException(
+                tr(
+                    "The stored bundle is damaged. Delete it and download it again.",
+                    "Das gespeicherte Bundle ist beschädigt. Lösch es und lade es erneut herunter.",
+                ),
+                "SHA-256 of $id changed",
+            )
         }
         BundleValidator.validate(bytes)
     }

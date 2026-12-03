@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
+import com.progeo.lang.tr
 import com.progeo.luaflasher.MainActivity
 import com.progeo.luaflasher.R
 import com.progeo.luaflasher.graph
@@ -26,9 +27,9 @@ class FlashService : LifecycleService() {
     override fun onCreate() {
         super.onCreate()
         val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Flashing", NotificationManager.IMPORTANCE_LOW))
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, tr("Flashing", "Flashen"), NotificationManager.IMPORTANCE_LOW))
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
-        ServiceCompat.startForeground(this, ID, notification("Preparing"), type)
+        ServiceCompat.startForeground(this, ID, notification(tr("Preparing", "Wird vorbereitet")), type)
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "luaflasher:flash")
             .apply { acquire(30 * 60 * 1000L) }
@@ -38,13 +39,20 @@ class FlashService : LifecycleService() {
             session.state.collect { state ->
                 val text = when (state) {
                     FlashState.Idle -> null
-                    FlashState.AwaitBootMode -> "Waiting: set the jumper and press RST"
-                    FlashState.Syncing -> "Connecting to the ESP8266"
-                    is FlashState.Writing -> "Writing firmware ${((state.progress?.fraction ?: 0f) * 100).toInt()} %"
-                    is FlashState.AwaitNormalMode -> "Waiting: remove the jumper and press RST"
+                    FlashState.AwaitBootMode -> tr("Waiting: set the jumper and press RST", "Warten: Jumper setzen und RST drücken")
+                    FlashState.Syncing -> tr("Connecting to the ESP8266", "Verbinde mit dem ESP8266")
+                    is FlashState.Writing -> {
+                        val percent = ((state.progress?.fraction ?: 0f) * 100).toInt()
+                        tr("Writing firmware $percent %", "Firmware wird geschrieben $percent %")
+                    }
+                    is FlashState.AwaitNormalMode -> tr("Waiting: remove the jumper and press RST", "Warten: Jumper entfernen und RST drücken")
                     is FlashState.Installing -> state.progress.step.label
-                    is FlashState.Done -> if (state.result.success) "Done" else "Finished, boot not confirmed"
-                    is FlashState.Failed -> "Failed: ${state.message}"
+                    is FlashState.Done -> if (state.result.success) {
+                        tr("Done", "Fertig")
+                    } else {
+                        tr("Finished, boot not confirmed", "Beendet, Start nicht bestätigt")
+                    }
+                    is FlashState.Failed -> tr("Failed", "Fehlgeschlagen") + ": ${state.message}"
                 }
                 if (text == null || state is FlashState.Done) {
                     stopSelf()

@@ -1,5 +1,7 @@
 package com.progeo.luaflasher.core
 
+import com.progeo.lang.tr
+
 /**
  * Failures the user can act on. [userMessage] is shown as is (PLAN.md section 11);
  * [message] carries the technical detail for logs.
@@ -13,26 +15,41 @@ open class FlasherException(
 // --- Phase A: ROM bootloader ---
 
 class NoSyncException : FlasherException(
-    "The ESP does not answer. Set the boot jumper, press RST, Retry. Does the board have its own power supply?",
+    tr(
+        "The ESP does not answer. Set the boot jumper, press RST, Retry. Does the board have its own power supply?",
+        "Der ESP antwortet nicht. Setz den Boot-Jumper, drück RST, dann Erneut versuchen. Hat das Board eine eigene " +
+            "Stromversorgung?",
+    ),
 )
 
 class WrongChipException(magic: Long) : FlasherException(
-    "Connected chip is not an ESP8266.",
+    tr("Connected chip is not an ESP8266.", "Der angeschlossene Chip ist kein ESP8266."),
     "Chip detect register returned 0x%08X".format(magic),
 )
 
 class RomTimeoutException(op: Int) : FlasherException(
-    "The ESP stopped answering. Check the cable and the power supply, press RST (jumper set) and retry.",
+    tr(
+        "The ESP stopped answering. Check the cable and the power supply, press RST (jumper set) and retry.",
+        "Der ESP antwortet nicht mehr. Prüf Kabel und Stromversorgung, drück RST (Jumper gesetzt) und versuch es " +
+            "erneut.",
+    ),
     "Timeout waiting for the response to command 0x%02X".format(op),
 )
 
 class RomErrorException(op: Int, status: Int, error: Int) : FlasherException(
-    "The ESP bootloader reported an error (0x%02X). Press RST (jumper set) and retry.".format(error),
+    tr(
+        "The ESP bootloader reported an error (0x%02X). Press RST (jumper set) and retry.",
+        "Der ESP-Bootloader meldet einen Fehler (0x%02X). Drück RST (Jumper gesetzt) und versuch es erneut.",
+    ).format(error),
     "Command 0x%02X failed: status %d error 0x%02X".format(op, status, error),
 )
 
 class FlashWriteException(address: Long, cause: Throwable?) : FlasherException(
-    "Writing failed at 0x%05X. Press RST (jumper set) and retry; the board stays recoverable.".format(address),
+    tr(
+        "Writing failed at 0x%05X. Press RST (jumper set) and retry; the board stays recoverable.",
+        "Schreiben bei 0x%05X fehlgeschlagen. Drück RST (Jumper gesetzt) und versuch es erneut; das Board bleibt " +
+            "wiederherstellbar.",
+    ).format(address),
     "Writing failed at 0x%05X: %s".format(address, cause?.message),
     cause,
 )
@@ -40,48 +57,63 @@ class FlashWriteException(address: Long, cause: Throwable?) : FlasherException(
 // --- Phase B: NodeMCU console ---
 
 class NoPromptException : FlasherException(
-    "No answer from NodeMCU. Remove the jumper, press RST. Check the power supply.",
+    tr(
+        "No answer from NodeMCU. Remove the jumper, press RST. Check the power supply.",
+        "Keine Antwort von NodeMCU. Entfern den Jumper, drück RST. Prüf die Stromversorgung.",
+    ),
 )
 
 class LuaCommandException(command: String, val luaError: String) : FlasherException(
-    "The board reported an error: $luaError",
+    tr("The board reported an error: $luaError", "Das Board meldet einen Fehler: $luaError"),
     "Lua command failed: $command -> $luaError",
 )
 
 class LuaTimeoutException(command: String) : FlasherException(
-    "The board stopped answering. Check the cable and the power supply, then retry.",
+    tr(
+        "The board stopped answering. Check the cable and the power supply, then retry.",
+        "Das Board antwortet nicht mehr. Prüf Kabel und Stromversorgung und versuch es dann erneut.",
+    ),
     "Timeout waiting for the result of: $command",
 )
 
 class UploadException(path: String, detail: String) : FlasherException(
-    "Uploading $path failed. Retry; the install can be repeated safely.",
+    tr(
+        "Uploading $path failed. Retry; the install can be repeated safely.",
+        "Hochladen von $path fehlgeschlagen. Versuch es erneut; die Installation kann gefahrlos wiederholt werden.",
+    ),
     "Upload of $path failed: $detail",
 )
 
 class LfsReloadException(error: String) : FlasherException(
-    "The code image does not match the firmware on the board. Run Full install.",
+    tr(
+        "The code image does not match the firmware on the board. Run Full install.",
+        "Das Code-Image passt nicht zur Firmware auf dem Board. Führ die Vollinstallation aus.",
+    ),
     "node.LFS.reload failed: $error",
 )
 
 class WrongFirmwareException(found: String) : FlasherException(
-    "The firmware on the board does not fit this bundle. Run Full install.",
+    tr(
+        "The firmware on the board does not fit this bundle. Run Full install.",
+        "Die Firmware auf dem Board passt nicht zu diesem Bundle. Führ die Vollinstallation aus.",
+    ),
     "Board reports: $found",
 )
 
 class DeviceConfigException(error: String) : FlasherException(
-    "The device config is invalid: $error",
+    tr("The device config is invalid: $error", "Die Gerätekonfiguration ist ungültig: $error"),
 )
 
 // --- Bundles ---
 
 class SignatureException(detail: String) : FlasherException(
-    "Download is not genuine and was deleted.",
+    tr("Download is not genuine and was deleted.", "Der Download ist nicht echt und wurde gelöscht."),
     detail,
 )
 
 class BundleException(userMessage: String, detail: String? = null) : FlasherException(userMessage, detail)
 
 class AppTooOldException(detail: String) : FlasherException(
-    "Update the app to use this release.",
+    tr("Update the app to use this release.", "Aktualisiere die App, um dieses Release zu nutzen."),
     detail,
 )

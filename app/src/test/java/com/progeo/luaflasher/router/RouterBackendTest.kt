@@ -43,7 +43,7 @@ class RouterBackendTest {
                     return json("{}")
                 }
                 return when (path) {
-                    "/api/routers/1234567890/" -> json(
+                    "/v1/flasher/routers/1234567890/" -> json(
                         """{"serial":"1234567890","model":"RUT241","product_code":"RUT241010000","cert_fingerprint":"AB:CD",
                             "access":{"ssid":"PG-BBCC","lan_ip":"192.168.10.1"},"future_field":1,
                             "credentials":{"username":"admin","password":"Own12345","factory_password":"Factory1","wifi_key":"wifiKey123"}}""",
@@ -86,13 +86,13 @@ class RouterBackendTest {
             access = RouterAccess("PG-BBCC", "wifiKey123", null), templateWifiKey = "tmplKey99",
         )
         backend.saveRecord(r)
-        val record = posted["/api/routers/1234567890/"]!!
+        val record = posted["/v1/flasher/routers/1234567890/"]!!
         val text = record.toString()
         listOf("Own12345", "Next1234", "Factory1", "wifiKey123", "tmplKey99").forEach { assertFalse(text.contains(it), "record leaks $it") }
         assertEquals(JsonPrimitive("PG-BBCC"), record["access"]!!.jsonObject["ssid"])
 
         backend.saveCredentials(r)
-        val creds = posted["/api/routers/1234567890/credentials/"]!!
+        val creds = posted["/v1/flasher/routers/1234567890/credentials/"]!!
         assertEquals("Own12345", (creds["password"] as JsonPrimitive).content)
         assertEquals("Next1234", (creds["pending_password"] as JsonPrimitive).content)
         assertEquals("wifiKey123", (creds["wifi_key"] as JsonPrimitive).content)

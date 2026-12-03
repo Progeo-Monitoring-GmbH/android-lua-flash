@@ -1,6 +1,11 @@
 package com.progeo.luaflasher.core.config
 
-data class Choice(val value: Long, val label: String)
+import com.progeo.lang.tr
+
+/** [label] in the current language; units like "5min" or "10k" read the same in both. */
+data class Choice(val value: Long, private val labelEn: String, private val labelDe: String = labelEn) {
+    val label: String get() = tr(labelEn, labelDe)
+}
 
 /**
  * Settings of `device_config.lua` that only take a fixed set of values. The editor offers
@@ -24,11 +29,11 @@ object ConfigChoices {
 
     /** measurement.pulldown_resistance (ProgeoDevice.Resistance) */
     val RESISTANCE = listOf(
-        Choice(136, "100k (default)"),
+        Choice(136, "100k (default)", "100k (Standard)"),
         Choice(72, "10k"),
         Choice(40, "1k"),
         Choice(24, "100"),
-        Choice(8, "Off"),
+        Choice(8, "Off", "Aus"),
     )
 
     /** control.poll_sec - 0: the controller never polls for commands. */
@@ -40,7 +45,7 @@ object ConfigChoices {
         Choice(14400, "4h"),
         Choice(43200, "12h"),
         Choice(86400, "24h"),
-        Choice(0, "Never"),
+        Choice(0, "Never", "Nie"),
     )
 
     private val byPath = mapOf(

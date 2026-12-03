@@ -2,6 +2,7 @@ package com.progeo.luaflasher
 
 import android.app.Application
 import android.content.Context
+import com.progeo.core.auth.AuthState
 import com.progeo.core.auth.BackendClient
 import com.progeo.core.auth.EncryptedTokenStore
 import com.progeo.luaflasher.core.bundle.PublicKeys
@@ -9,11 +10,13 @@ import com.progeo.luaflasher.core.bundle.SignatureVerifier
 import com.progeo.luaflasher.core.config.ConfigTemplate
 import com.progeo.luaflasher.core.config.FieldKind
 import com.progeo.luaflasher.data.AppSettings
+import com.progeo.luaflasher.data.AssignedSync
 import com.progeo.luaflasher.data.BundleStore
 import com.progeo.luaflasher.data.ChannelClient
 import com.progeo.luaflasher.data.BackupService
 import com.progeo.luaflasher.data.ProfileStore
 import com.progeo.core.security.SecretCipher
+import com.progeo.lang.Lang
 import com.progeo.luaflasher.data.SettingsRepository
 import com.progeo.luaflasher.data.SyncRepository
 import com.progeo.luaflasher.data.SyncWorker
@@ -31,6 +34,9 @@ import com.progeo.luaflasher.usb.UsbSerialManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.io.File
@@ -53,6 +59,8 @@ class AppGraph(context: Context) {
 
     // No CookieJar: the backend authenticates with the bearer header only (API.md).
     private val http = OkHttpClient.Builder()
+        // The backend answers its texts ("reason") in the app's language.
+        .addInterceptor { chain -> chain.proceed(chain.request().newBuilder().header("Accept-Language", Lang.code).build()) }
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
@@ -95,6 +103,9 @@ class AppGraph(context: Context) {
     val routerStore = RouterStore(File(context.noBackupFilesDir, "routers.bin"), routerCipher)
     val routerSync = RouterSync(routerStore, RouterBackend(backend))
     val backup = BackupService(profiles, m5Profiles, routerStore)
+
+    /** What staff assigned to this user on the server: profiles and routers, loaded on their own. */
+    val assigned = AssignedSync(backend, profiles, m5Profiles, routerSync)
     val router = RouterController(
         context = context,
         scope = appScope,
@@ -111,6 +122,21 @@ class AppGraph(context: Context) {
 
     init {
         appScope.launch { settings.settings.collect { backendUrl = it.backendUrl } }
+    }
+
+    /**
+     * Checks the assignments now and after every login (another user may get other ones). Call
+     * after the stores are loaded: the merge compares with what is on the phone.
+     */
+    fun watchAssignments() {
+        appScope.launch {
+            backend.state
+                // The user while logged in (null: logged out) - a new login is a new value.
+                .map { state -> (state as? AuthState.LoggedIn)?.let { it.username.orEmpty() } }
+                .distinctUntilChanged()
+                .filterNotNull()
+                .collect { assigned.check() }
+        }
     }
 
     companion object {
@@ -140,6 +166,8 @@ class LuaFlasherApp : Application() {
             graph.routerStore.load()
             graph.router.firmware.loadCached()
             graph.sync.loadCached()
+            // The configurations assigned to this user: now (if logged in) and after each login.
+            graph.watchAssignments()
             // Sync on app start; offline this just fails quietly and the cache stays in use.
             graph.sync.sync()
             graph.syncM5()

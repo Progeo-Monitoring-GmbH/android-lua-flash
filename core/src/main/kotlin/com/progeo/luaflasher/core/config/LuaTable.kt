@@ -1,5 +1,7 @@
 package com.progeo.luaflasher.core.config
 
+import com.progeo.lang.tr
+
 /**
  * The Lua subset used by config files: `return { name = value, ... }` with nested tables,
  * lists (`{ 1, 2 }`) and `["key"] = value` fields. No expressions or function calls.
@@ -34,7 +36,9 @@ data class LuaField(
     }
 }
 
-class LuaParseException(message: String, val line: Int) : Exception("line $line: $message")
+class LuaParseException(message: String, val line: Int) : Exception(tr("line $line: $message", "Zeile $line: $message"))
+
+private val unfinishedString: String get() = tr("unfinished string", "unvollständiger String")
 
 /**
  * Parser for config files and `device_config.lua.template`. Comment lines that look like a
@@ -71,7 +75,7 @@ class LuaTableParser private constructor(private val src: String) {
                 c == '"' || c == '\'' -> tokens += Tok.Str(lexString(c), line)
                 c == '[' && (src.startsWith("[[", pos) || src.startsWith("[=", pos)) -> {
                     val startLine = line
-                    tokens += Tok.Str(lexLong() ?: throw LuaParseException("bad long string", line), startLine)
+                    tokens += Tok.Str(lexLong() ?: throw LuaParseException(tr("bad long string", "fehlerhafter langer String"), line), startLine)
                 }
                 c.isDigit() || (c == '.' && pos + 1 < src.length && src[pos + 1].isDigit()) -> tokens += Tok.Num(lexNumber(), line)
                 c == '-' -> {
@@ -80,7 +84,7 @@ class LuaTableParser private constructor(private val src: String) {
                     if (pos < src.length && (src[pos].isDigit() || src[pos] == '.')) {
                         tokens += Tok.Num("-" + lexNumber(), line)
                     } else {
-                        throw LuaParseException("unexpected '-'", line)
+                        throw LuaParseException(tr("unexpected '-'", "unerwartetes '-'"), line)
                     }
                 }
                 c.isLetter() || c == '_' -> {
@@ -92,7 +96,7 @@ class LuaTableParser private constructor(private val src: String) {
                     tokens += Tok.Sym(c, line)
                     pos++
                 }
-                else -> throw LuaParseException("unexpected '$c'", line)
+                else -> throw LuaParseException(tr("unexpected '$c'", "unerwartetes '$c'"), line)
             }
         }
     }
@@ -129,7 +133,7 @@ class LuaTableParser private constructor(private val src: String) {
         if (p >= src.length || src[p] != '[') return null
         val close = "]" + "=".repeat(level) + "]"
         val end = src.indexOf(close, p + 1)
-        if (end < 0) throw LuaParseException("unfinished long string", line)
+        if (end < 0) throw LuaParseException(tr("unfinished long string", "unvollständiger langer String"), line)
         var body = src.substring(p + 1, end)
         if (body.startsWith("\r\n")) body = body.substring(2) else if (body.startsWith("\n")) body = body.substring(1)
         line += src.substring(pos, end).count { it == '\n' }
@@ -141,13 +145,13 @@ class LuaTableParser private constructor(private val src: String) {
         val sb = StringBuilder()
         pos++
         while (true) {
-            if (pos >= src.length) throw LuaParseException("unfinished string", line)
+            if (pos >= src.length) throw LuaParseException(unfinishedString, line)
             val c = src[pos++]
             when (c) {
                 quote -> return sb.toString()
-                '\n' -> throw LuaParseException("unfinished string", line)
+                '\n' -> throw LuaParseException(unfinishedString, line)
                 '\\' -> {
-                    if (pos >= src.length) throw LuaParseException("unfinished string", line)
+                    if (pos >= src.length) throw LuaParseException(unfinishedString, line)
                     val e = src[pos++]
                     when (e) {
                         'n' -> sb.append('\n')
@@ -161,14 +165,14 @@ class LuaTableParser private constructor(private val src: String) {
                         '\n' -> { sb.append('\n'); line++ }
                         'x' -> {
                             val hex = src.substring(pos, minOf(pos + 2, src.length))
-                            if (hex.length != 2 || hex.any { it.digitToIntOrNull(16) == null }) throw LuaParseException("bad \\x escape", line)
+                            if (hex.length != 2 || hex.any { it.digitToIntOrNull(16) == null }) throw LuaParseException(tr("bad \\x escape", "fehlerhaftes \\x-Escape"), line)
                             sb.append(hex.toInt(16).toChar())
                             pos += 2
                         }
                         'z' -> skipSpace()
                         'u' -> {
                             val close = src.indexOf('}', pos)
-                            if (src.getOrNull(pos) != '{' || close < 0) throw LuaParseException("bad \\u escape", line)
+                            if (src.getOrNull(pos) != '{' || close < 0) throw LuaParseException(tr("bad \\u escape", "fehlerhaftes \\u-Escape"), line)
                             sb.appendCodePoint(src.substring(pos + 1, close).toInt(16))
                             pos = close + 1
                         }
@@ -176,11 +180,11 @@ class LuaTableParser private constructor(private val src: String) {
                             var end = pos - 1
                             while (end < src.length && end < pos + 2 && src[end].isDigit()) end++
                             val v = src.substring(pos - 1, end).toInt()
-                            if (v > 255) throw LuaParseException("bad decimal escape", line)
+                            if (v > 255) throw LuaParseException(tr("bad decimal escape", "fehlerhaftes Dezimal-Escape"), line)
                             sb.append(v.toChar())
                             pos = end
                         }
-                        else -> throw LuaParseException("bad escape \\$e", line)
+                        else -> throw LuaParseException(tr("bad escape \\$e", "fehlerhaftes Escape \\$e"), line)
                     }
                 }
                 else -> sb.append(c)
@@ -189,7 +193,7 @@ class LuaTableParser private constructor(private val src: String) {
     }
 
     private fun lexNumber(): String {
-        val m = NUMBER.matchAt(src, pos) ?: throw LuaParseException("bad number", line)
+        val m = NUMBER.matchAt(src, pos) ?: throw LuaParseException(tr("bad number", "fehlerhafte Zahl"), line)
         pos += m.value.length
         return m.value
     }
@@ -209,19 +213,20 @@ class LuaTableParser private constructor(private val src: String) {
     private fun expectSym(c: Char) {
         skipComments()
         val tok = next()
-        if (tok !is Tok.Sym || tok.c != c) throw LuaParseException("expected '$c'", tok.line)
+        if (tok !is Tok.Sym || tok.c != c) throw LuaParseException(tr("expected '$c'", "'$c' erwartet"), tok.line)
     }
 
     private fun parseChunk(): LuaValue.Table {
         skipComments()
         val ret = next()
-        if (ret !is Tok.Name || ret.text != "return") throw LuaParseException("expected 'return {'", ret.line)
+        if (ret !is Tok.Name || ret.text != "return") throw LuaParseException(tr("expected 'return {'", "'return {' erwartet"), ret.line)
         skipComments()
         val table = parseTable()
         skipComments()
         val end = next()
-        if (end is Tok.Sym && end.c == ';') skipComments().also { if (peek() !is Tok.Eof) throw LuaParseException("text after the table", peek().line) }
-        else if (end !is Tok.Eof) throw LuaParseException("text after the table", end.line)
+        val textAfter = tr("text after the table", "Text nach der Tabelle")
+        if (end is Tok.Sym && end.c == ';') skipComments().also { if (peek() !is Tok.Eof) throw LuaParseException(textAfter, peek().line) }
+        else if (end !is Tok.Eof) throw LuaParseException(textAfter, end.line)
         return table
     }
 
@@ -267,7 +272,7 @@ class LuaTableParser private constructor(private val src: String) {
                     val key = when (val k = parseValue()) {
                         is LuaValue.Str -> k.value
                         is LuaValue.Num -> k.literal
-                        else -> throw LuaParseException("unsupported key", tok.line)
+                        else -> throw LuaParseException(tr("unsupported key", "nicht unterstützter Schlüssel"), tok.line)
                     }
                     expectSym(']')
                     expectSym('=')
@@ -288,7 +293,7 @@ class LuaTableParser private constructor(private val src: String) {
             if (sep is Tok.Sym && (sep.c == ',' || sep.c == ';')) {
                 next()
             } else if (!(sep is Tok.Sym && sep.c == '}')) {
-                throw LuaParseException("expected ',' or '}'", sep.line)
+                throw LuaParseException(tr("expected ',' or '}'", "',' oder '}' erwartet"), sep.line)
             }
         }
     }
@@ -296,17 +301,17 @@ class LuaTableParser private constructor(private val src: String) {
     private fun parseValue(): LuaValue = when (val tok = peek()) {
         is Tok.Str -> { next(); LuaValue.Str(tok.value) }
         is Tok.Num -> { next(); LuaValue.Num(tok.literal) }
-        is Tok.Sym -> if (tok.c == '{') parseTable() else throw LuaParseException("unexpected '${tok.c}'", tok.line)
+        is Tok.Sym -> if (tok.c == '{') parseTable() else throw LuaParseException(tr("unexpected '${tok.c}'", "unerwartetes '${tok.c}'"), tok.line)
         is Tok.Name -> {
             next()
             when (tok.text) {
                 "true" -> LuaValue.Bool(true)
                 "false" -> LuaValue.Bool(false)
                 "nil" -> LuaValue.Nil
-                else -> throw LuaParseException("unsupported value '${tok.text}'", tok.line)
+                else -> throw LuaParseException(tr("unsupported value '${tok.text}'", "nicht unterstützter Wert '${tok.text}'"), tok.line)
             }
         }
-        else -> throw LuaParseException("expected a value", tok.line)
+        else -> throw LuaParseException(tr("expected a value", "Wert erwartet"), tok.line)
     }
 
     companion object {
