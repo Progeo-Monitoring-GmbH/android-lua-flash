@@ -10,6 +10,7 @@ import com.progeo.luaflasher.core.config.LuaJson
 import com.progeo.luaflasher.data.ProfileStore
 import com.progeo.luaflasher.data.SettingsRepository
 import com.progeo.luaflasher.data.StoreUnreadableException
+import com.progeo.luaflasher.router.wifi.WifiMeter
 import com.progeo.teltonika.api.DeviceInfo
 import com.progeo.teltonika.api.DhcpLease
 import com.progeo.teltonika.api.InterfaceStatus
@@ -126,6 +127,14 @@ class RouterController(
     private var job: Job? = null
     private var antennaJob: Job? = null
 
+    /** The path to the open router, for the Wi-Fi measurement (null when not connected). */
+    private var target: WifiTarget? = null
+
+    private class WifiTarget(val link: RouterLink, val host: String, val ssid: String?)
+
+    /** The Wi-Fi measurement of the open router ([startWifiMeasurement]). */
+    val wifi = WifiMeter(context, scope)
+
     val isOpen: Boolean get() = _state.value.phase != Phase.IDLE
 
     private val serial: String
@@ -162,6 +171,9 @@ class RouterController(
         }
         stopJobs()
         api = null
+        target = null
+        wifi.stop()
+        wifi.discard()
         _state.value = initial.copy(phase = Phase.CONNECTING)
         RouterService.start(context)
         launchOp(connecting) { connect(manual = null) }
@@ -182,8 +194,10 @@ class RouterController(
 
     fun close() {
         stopJobs()
+        wifi.stop()
         val old = api
         api = null
+        target = null
         scope.launch { runCatching { old?.client?.logout() } }
         network.release()
         _state.value = RouterUi()
@@ -355,6 +369,7 @@ class RouterController(
             note(tr("Logged in with the factory password.", "Mit dem Werkspasswort angemeldet."))
         }
         this.api = api
+        target = WifiTarget(link, host, usedAccess?.ssid ?: rec.access?.ssid)
         _state.update { it.copy(loginKind = candidate.kind, device = device) }
         scope.launch { sync.flush() }
     }
@@ -415,7 +430,9 @@ class RouterController(
 
     /** Drops the session and connects again, retrying for up to [maxWaitMs] (reboots take minutes). */
     private suspend fun reconnect(maxWaitMs: Long, firstDelayMs: Long) {
+        wifi.stop()
         api = null
+        target = null
         network.release()
         delay(firstDelayMs)
         val deadline = System.currentTimeMillis() + maxWaitMs
@@ -492,6 +509,25 @@ class RouterController(
             }
         }
     }
+
+    /**
+     * Starts measuring the router's Wi-Fi from the phone (screen "Wi-Fi quality"). Only over Wi-Fi:
+     * over the cable there is nothing to measure.
+     */
+    fun startWifiMeasurement() {
+        val t = target ?: throw RouterException(tr("Not connected to the router.", "Nicht mit dem Router verbunden."))
+        if (t.link.viaCable) {
+            throw RouterException(
+                tr(
+                    "Connected by cable: connect over the router's Wi-Fi to measure it.",
+                    "Per Kabel verbunden: verbinde dich über das WLAN des Routers, um es zu messen.",
+                ),
+            )
+        }
+        wifi.start(serial, t.link.network, t.host, t.ssid)
+    }
+
+    fun stopWifiMeasurement() = wifi.stop()
 
     // --- setup steps ---
 
@@ -726,7 +762,8 @@ class RouterController(
         if (checks.all { it.ok == true }) markDone(SetupStep.MOBILE)
     }
 
-    fun sendReport(note: String) = launchOp(tr("Sending the report", "Sende den Bericht")) {
+    /** [withWifi]: attach the last finished Wi-Fi measurement of this router, if there is one. */
+    fun sendReport(note: String, withWifi: Boolean = true) = launchOp(tr("Sending the report", "Sende den Bericht")) {
         loadStatus()
         val s = _state.value
         val rec = record
@@ -762,6 +799,7 @@ class RouterController(
             put("dhcp_clients", s.leases.size)
             put("phone", "${Build.MANUFACTURER} ${Build.MODEL}")
             if (note.isNotBlank()) put("note", note.trim())
+            if (withWifi) wifi.recordingOf(rec.serial)?.let { put("wifi_measurement", it.toJson()) }
         }
         store.enqueue(OutboxOp.Report(serial, report))
         val sent = sync.flush()

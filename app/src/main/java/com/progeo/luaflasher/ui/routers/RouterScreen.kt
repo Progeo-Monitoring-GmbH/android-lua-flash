@@ -23,9 +23,11 @@ import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SettingsInputAntenna
+import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -79,7 +81,7 @@ private const val PERMISSION_CREDENTIALS = "module_routers_credentials"
 
 /** One router: connecting, the setup checklist and its status. */
 @Composable
-fun RouterScreen(onBack: () -> Unit, onAntenna: () -> Unit) {
+fun RouterScreen(onBack: () -> Unit, onAntenna: () -> Unit, onWifi: () -> Unit) {
     val graph = LocalContext.current.graph
     val controller = graph.router
     val s by controller.state.collectAsState()
@@ -147,6 +149,7 @@ fun RouterScreen(onBack: () -> Unit, onAntenna: () -> Unit) {
             if (s.phase == Phase.CONNECTED) {
                 item { SetupChecklist(s, record) }
                 item { SignalSection(s, onAntenna) }
+                item { WifiSection(s, onWifi) }
                 item { SystemSection(s, record) }
                 item { MobileSection(s) }
                 item { NetworkSection(s) }
@@ -383,6 +386,8 @@ private fun SetupChecklist(s: RouterUi, record: RouterRecord?) {
     }
     if (reportOpen) {
         var note by remember { mutableStateOf("") }
+        val measured = s.serial?.let { controller.wifi.recordingOf(it) }
+        var withWifi by remember { mutableStateOf(true) }
         AlertDialog(
             onDismissRequest = { reportOpen = false },
             title = { Text(tr("Installation report", "Installationsbericht")) },
@@ -401,9 +406,21 @@ private fun SetupChecklist(s: RouterUi, record: RouterRecord?) {
                         label = { Text(tr("Note (site, mounting, antenna)", "Notiz (Standort, Montage, Antenne)")) },
                         minLines = 3,
                     )
+                    if (measured != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = withWifi, onCheckedChange = { withWifi = it })
+                            Text(
+                                tr(
+                                    "Attach the Wi-Fi measurement (${measured.stats.rating.label}, ${measured.points.size} points)",
+                                    "WLAN-Messung anhängen (${measured.stats.rating.label}, ${measured.points.size} Messpunkte)",
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
                 }
             },
-            confirmButton = { TextButton(onClick = { reportOpen = false; controller.sendReport(note) }) { Text(tr("Send", "Senden")) } },
+            confirmButton = { TextButton(onClick = { reportOpen = false; controller.sendReport(note, withWifi) }) { Text(tr("Send", "Senden")) } },
             dismissButton = { TextButton(onClick = { reportOpen = false }) { Text(tr("Cancel", "Abbrechen")) } },
         )
     }
@@ -480,6 +497,45 @@ fun qualityColor(q: SignalQuality, fallback: Color): Color = when (q) {
     SignalQuality.EXCELLENT, SignalQuality.GOOD -> StatusColors.ok
     SignalQuality.FAIR -> StatusColors.warn
     SignalQuality.POOR, SignalQuality.NONE -> fallback
+}
+
+/** The phone's measurement of the router's Wi-Fi: the last result and the way to the measuring screen. */
+@Composable
+private fun WifiSection(s: RouterUi, onWifi: () -> Unit) {
+    val graph = LocalContext.current.graph
+    val m by graph.router.wifi.state.collectAsState()
+    val last = s.serial?.let { graph.router.wifi.recordingOf(it) }
+    Section(tr("Wi-Fi", "WLAN")) {
+        if (last == null) {
+            Text(
+                tr(
+                    "Measure the Wi-Fi where devices will sit: delay, losses and signal strength in high resolution.",
+                    "Miss das WLAN dort, wo Geräte sitzen werden: Verzögerung, Verluste und Signalstärke in hoher Auflösung.",
+                ),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        } else {
+            val st = last.stats
+            Text(st.rating.label, style = MaterialTheme.typography.headlineSmall)
+            Text(
+                listOfNotNull(
+                    st.rssiMedianDbm?.let { "RSSI $it dBm" },
+                    "%s %.2f %%".format(tr("loss", "Verlust"), st.lossPct),
+                    st.rttP95Ms?.let { "95 %% %.0f ms".format(it) },
+                    tr("${last.points.size} points", "${last.points.size} Messpunkte").takeIf { last.points.isNotEmpty() },
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        OutlinedButton(onClick = onWifi, enabled = s.via == Via.WIFI) {
+            Icon(Icons.Default.NetworkCheck, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(if (m.running) tr("Measurement running", "Messung läuft") else tr("Measure Wi-Fi quality", "WLAN-Qualität messen"))
+        }
+        if (s.via != Via.WIFI) {
+            Text(tr("Only over the router's Wi-Fi, not by cable.", "Nur über das WLAN des Routers, nicht per Kabel."), style = MaterialTheme.typography.bodySmall)
+        }
+    }
 }
 
 @Composable

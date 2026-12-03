@@ -39,6 +39,7 @@ import com.progeo.luaflasher.ui.profiles.ProfileEditorScreen
 import com.progeo.luaflasher.ui.profiles.ProfilesScreen
 import com.progeo.luaflasher.ui.profiles.ReadFromControllerScreen
 import com.progeo.luaflasher.ui.routers.AntennaScreen
+import com.progeo.luaflasher.ui.routers.WifiQualityScreen
 import com.progeo.luaflasher.ui.routers.RouterScreen
 import com.progeo.luaflasher.ui.routers.RoutersScreen
 import com.progeo.luaflasher.ui.settings.SettingsScreen
@@ -127,8 +128,15 @@ fun AppNavigation() {
                 )
             }
             composable(Tab.ROUTERS.route) { RoutersScreen(onOpen = { nav.navigate("router") { launchSingleTop = true } }) }
-            composable("router") { RouterScreen(onBack = { nav.popBackStack() }, onAntenna = { nav.navigate("router/antenna") }) }
+            composable("router") {
+                RouterScreen(
+                    onBack = { nav.popBackStack() },
+                    onAntenna = { nav.navigate("router/antenna") },
+                    onWifi = { nav.navigate("router/wifi") },
+                )
+            }
             composable("router/antenna") { AntennaScreen(onBack = { nav.popBackStack() }) }
+            composable("router/wifi") { WifiQualityScreen(onBack = { nav.popBackStack() }) }
             composable(Tab.MONITOR.route) { MonitorScreen() }
             composable(Tab.SETTINGS.route) { SettingsScreen(onImpressum = { nav.navigate("impressum") }) }
             composable("impressum") {
