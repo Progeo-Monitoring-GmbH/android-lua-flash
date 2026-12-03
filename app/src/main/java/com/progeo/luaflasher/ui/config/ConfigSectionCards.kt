@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,10 +26,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -102,6 +106,8 @@ private data class EditField(
     val choices: List<Choice>?,
     val hint: String?,
     val description: String?,
+    /** The template's value, as written there (e.g. "1800"). */
+    val default: String? = null,
 ) {
     val secret: Boolean get() = key.lowercase() in SECRET_NAMES
 }
@@ -120,7 +126,7 @@ private fun fieldsOf(template: ConfigTemplate, section: String, values: JsonObje
     for (f in template.fields) {
         if (f.section != section || f.name.contains('.') || f.path in hidden) continue
         val hint = f.default?.let { tr("default: $it", "Vorgabe: $it") } ?: f.hint?.let { tr("e.g. $it", "z. B. $it") }
-        fields[f.name] = EditField(f.name, f.kind, ConfigChoices.of(f.path), hint, f.description)
+        fields[f.name] = EditField(f.name, f.kind, ConfigChoices.of(f.path), hint, f.description, f.default)
     }
     values?.forEach { (key, value) ->
         if (key !in fields && value is JsonPrimitive && "$section.$key" !in hidden) {
@@ -129,6 +135,12 @@ private fun fieldsOf(template: ConfigTemplate, section: String, values: JsonObje
     }
     return fields.values.toList()
 }
+
+/**
+ * [key] with a break opportunity after each underscore: config keys have no spaces, and without
+ * this a narrow column breaks them anywhere ("pulldown_resist / ance").
+ */
+internal fun breakable(key: String): String = key.replace("_", "_​")
 
 private fun shown(path: String, key: String, value: JsonElement): String = when {
     value !is JsonPrimitive -> value.toString()
@@ -156,17 +168,22 @@ fun ConfigSectionCards(
     hiddenNote: String? = null,
     routerWifis: List<RouterWifi> = emptyList(),
 ) {
-    val pager = rememberPagerState { sections.size }
+    // Sections without values get no card (the defaults apply); a line below names them. A section
+    // with a problem keeps its card, so the problem stays visible.
+    val cards = sections.filter { s -> (config[s] as? JsonObject)?.isNotEmpty() == true || issues.any { it.path.startsWith("$s.") } }
+    val unset = sections - cards.toSet()
+    val pager = rememberPagerState { cards.size }
     var editing by remember { mutableStateOf<String?>(null) }
+    var helpFor by remember { mutableStateOf<String?>(null) }
     var pickRouter by remember { mutableStateOf(false) }
     var scrollTo by remember { mutableStateOf<String?>(null) }
     // Measured height of each card, so the pager is as high as the card on screen.
     val heights = remember { mutableStateMapOf<String, Int>() }
 
     // After adding a section, show its card.
-    LaunchedEffect(sections, scrollTo) {
+    LaunchedEffect(cards, scrollTo) {
         val target = scrollTo ?: return@LaunchedEffect
-        val index = sections.indexOf(target)
+        val index = cards.indexOf(target)
         if (index >= 0) {
             pager.animateScrollToPage(index)
             scrollTo = null
@@ -182,13 +199,13 @@ fun ConfigSectionCards(
     val current = pager.currentPage
     val offset = pager.currentPageOffsetFraction
     val neighbor = if (offset > 0) current + 1 else current - 1
-    val pagerHeight = heights[sections.getOrNull(current)]?.let { h ->
-        val other = heights[sections.getOrNull(neighbor)]
+    val pagerHeight = heights[cards.getOrNull(current)]?.let { h ->
+        val other = heights[cards.getOrNull(neighbor)]
         if (other == null) h else (h + (other - h) * abs(offset)).roundToInt()
     }
     val density = LocalDensity.current
 
-    HorizontalPager(
+    if (cards.isNotEmpty()) HorizontalPager(
         state = pager,
         contentPadding = PaddingValues(horizontal = 24.dp),
         pageSpacing = 12.dp,
@@ -198,12 +215,13 @@ fun ConfigSectionCards(
             .then(if (pagerHeight != null) Modifier.height(with(density) { pagerHeight.toDp() }) else Modifier)
             .clipToBounds(),
     ) { page ->
-        val name = sections[page]
+        val name = cards[page]
         SectionCard(
             name = name,
             values = config[name] as? JsonObject ?: JsonObject(emptyMap()),
             issues = issues.filter { it.path.startsWith("$name.") },
             onEdit = { editing = name },
+            onHelp = { helpFor = name },
             onRemove = if (name == ROUTER) ({ onSetSection(ROUTER, null) }) else null,
             onFromRouter = if (name == RouterWifi.SECTION && routerWifis.isNotEmpty()) ({ pickRouter = true }) else null,
             routerLinked = name == RouterWifi.SECTION && routerWifis.any { it.usedBy(config) },
@@ -214,19 +232,46 @@ fun ConfigSectionCards(
         )
     }
 
-    // Page dots: where in the sections the shown card is.
-    Row(
+    // Page dots: where in the cards the shown one is.
+    if (cards.size > 1) Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        sections.forEachIndexed { i, s ->
+        cards.forEachIndexed { i, s ->
             val color = when {
                 s in withErrors -> MaterialTheme.colorScheme.error
                 i == pager.currentPage -> MaterialTheme.colorScheme.primary
                 else -> MaterialTheme.colorScheme.outlineVariant
             }
             Box(Modifier.size(if (i == pager.currentPage) 10.dp else 8.dp).background(color, CircleShape))
+        }
+    }
+
+    if (unset.isNotEmpty()) {
+        Text(
+            tr(
+                "No values of their own, the defaults apply. Tap one to set values:",
+                "Ohne eigene Werte, es gelten die Vorgaben. Zum Setzen antippen:",
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            unset.forEach { name ->
+                AssistChip(
+                    onClick = { editing = name },
+                    label = { Text(name) },
+                    leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                )
+                if (name == RouterWifi.SECTION && routerWifis.isNotEmpty()) {
+                    AssistChip(
+                        onClick = { pickRouter = true },
+                        label = { Text(tr("Wi-Fi from a router", "WLAN vom Router")) },
+                        leadingIcon = { Icon(Icons.Default.Router, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    )
+                }
+            }
         }
     }
 
@@ -247,6 +292,14 @@ fun ConfigSectionCards(
                 pickRouter = false
                 onSetSection(RouterWifi.SECTION, wifi.section(config[RouterWifi.SECTION] as? JsonObject))
             },
+        )
+    }
+
+    helpFor?.let { name ->
+        HelpDialog(
+            name = name,
+            fields = fieldsOf(template, name, config[name] as? JsonObject, hiddenPaths),
+            onDismiss = { helpFor = null },
         )
     }
 
@@ -274,13 +327,14 @@ private fun SectionCard(
     values: JsonObject,
     issues: List<ConfigIssue>,
     onEdit: () -> Unit,
+    onHelp: () -> Unit,
     onRemove: (() -> Unit)?,
     onFromRouter: (() -> Unit)?,
     routerLinked: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Card(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 if (onRemove != null) {
@@ -298,21 +352,28 @@ private fun SectionCard(
                         tint = if (routerLinked) StatusColors.ok else LocalContentColor.current,
                     )
                 }
+                IconButton(onClick = onHelp) {
+                    Icon(
+                        Icons.Outlined.Info,
+                        contentDescription = tr("What the values of $name mean", "Was die Werte von $name bedeuten"),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = tr("Edit $name", "$name bearbeiten")) }
             }
             if (values.isEmpty()) {
                 Text(tr("Nothing set: the defaults apply.", "Nichts gesetzt: Es gelten die Vorgaben."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            // Name above value, each over the card's full width: long keys and values (URLs) are
+            // shown whole instead of being squeezed into two columns.
             values.forEach { (key, value) ->
-                Row {
-                    Text(key, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.42f))
+                Column(Modifier.fillMaxWidth()) {
                     Text(
-                        shown("$name.$key", key, value),
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(0.58f),
+                        breakable(key),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Text(shown("$name.$key", key, value), style = MaterialTheme.typography.bodyLarge)
                 }
             }
             issues.forEach {
@@ -324,6 +385,37 @@ private fun SectionCard(
             }
         }
     }
+}
+
+/** What the settings of a section mean ([ConfigHelp], else the template's comment), with their defaults. */
+@Composable
+private fun HelpDialog(name: String, fields: List<EditField>, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(name) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                ConfigHelp.section(name)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                fields.forEach { f ->
+                    Column {
+                        Text(breakable(f.key), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            ConfigHelp.field(name, f.key) ?: f.description
+                                ?: tr("No explanation yet.", "Noch keine Erklärung."),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        // The default as the editor offers it ("30min", not "1800").
+                        // ("100k (default)" loses its own "(default)" here.)
+                        val default = f.default?.let { d -> ConfigChoices.find("$name.${f.key}", d)?.label?.substringBefore(" (") ?: d }
+                        (default?.let { tr("Default: $it", "Vorgabe: $it") } ?: f.hint)?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+    )
 }
 
 /** A minimal dialog with the inputs of one section; empty inputs leave the value out. */
@@ -391,7 +483,7 @@ private fun FieldInput(section: String, f: EditField, text: String, error: Strin
     when {
         f.kind == FieldKind.BOOLEAN -> Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
-                Text(f.key)
+                Text(breakable(f.key))
                 Text(listOfNotNull(text.ifEmpty { tr("not set", "nicht gesetzt") }, f.description).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
             }
             // "not set" is a value of its own (e.g. control.rpi: unset = autodetect).
@@ -407,7 +499,7 @@ private fun FieldInput(section: String, f: EditField, text: String, error: Strin
                     onValueChange = {},
                     readOnly = true,
                     singleLine = true,
-                    label = { Text(f.key) },
+                    label = { Text(breakable(f.key), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     placeholder = f.hint?.let { { Text(it) } },
                     supportingText = support?.let { { Text(it) } },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
@@ -436,7 +528,7 @@ private fun FieldInput(section: String, f: EditField, text: String, error: Strin
             OutlinedTextField(
                 value = text,
                 onValueChange = onChange,
-                label = { Text(f.key) },
+                label = { Text(breakable(f.key), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 placeholder = f.hint?.let { { Text(it) } },
                 supportingText = support?.let { { Text(it) } },
                 isError = error != null,
