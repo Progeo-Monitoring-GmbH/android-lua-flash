@@ -17,8 +17,8 @@ android {
         minSdk = 29
         targetSdk = 36
         // Compared with min_app_version of the channel files; raise it by one for every Play upload.
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
 
         // ProGeo backend for the login (API.md: not hard-coded in the code).
         buildConfigField("String", "BACKEND_URL", "\"https://api.progeo.com/\"")
@@ -46,7 +46,11 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 removes unused code (most of material-icons-extended) and resources. The mapping
+            // file goes into the bundle, so Play Console shows readable crash stack traces.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }
     }

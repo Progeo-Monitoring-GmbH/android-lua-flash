@@ -33,6 +33,9 @@ include(":core", ":teltonika", ":app")
 
 // Working on progeo-core at the same time: progeo.core.dir=../progeo-android-core in
 // local.properties builds against that checkout instead of the published package.
+// If the configuration cache then fails in the Kotlin plugin's statistics service, run without it
+// (--no-configuration-cache) for that session; do not put internal kotlin.* properties into
+// gradle.properties, as they apply to release builds too.
 val local = Properties().apply {
     file("local.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) }
 }
