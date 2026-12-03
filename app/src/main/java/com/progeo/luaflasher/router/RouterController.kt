@@ -8,6 +8,7 @@ import com.progeo.luaflasher.core.FlasherException
 import com.progeo.luaflasher.core.config.LuaJson
 import com.progeo.luaflasher.data.ProfileStore
 import com.progeo.luaflasher.data.SettingsRepository
+import com.progeo.luaflasher.data.StoreUnreadableException
 import com.progeo.teltonika.api.DeviceInfo
 import com.progeo.teltonika.api.DhcpLease
 import com.progeo.teltonika.api.InterfaceStatus
@@ -177,7 +178,13 @@ class RouterController(
      */
     fun forget(serial: String) {
         if (_state.value.serial == serial) close()
-        scope.launch { store.delete(serial) }
+        scope.launch {
+            try {
+                store.delete(serial)
+            } catch (e: StoreUnreadableException) {
+                _state.update { it.copy(error = e.message) }
+            }
+        }
     }
 
     private fun stopJobs() {
@@ -619,9 +626,7 @@ class RouterController(
     /** Writes the router's Wi-Fi into a microBOX profile (`wifi.ssid`, `wifi.pwd`). */
     fun copyWifiToProfile(profileId: String) = launchOp("Updating the microBOX profile") {
         val wifi = RouterWifi.of(record) ?: throw RouterException("The router's Wi-Fi is not known.")
-        val profile = profiles.get(profileId) ?: throw RouterException("The profile no longer exists.")
-        val section = wifi.section(profile.config[RouterWifi.SECTION] as? JsonObject)
-        profiles.save(profile.copy(config = LuaJson.with(profile.config, RouterWifi.SECTION, section)))
+        val profile = RouterWifi.link(profiles, profileId, wifi)
         _state.update { it.copy(message = "Profile ${profile.name} now uses the Wi-Fi \"${wifi.ssid}\".") }
     }
 

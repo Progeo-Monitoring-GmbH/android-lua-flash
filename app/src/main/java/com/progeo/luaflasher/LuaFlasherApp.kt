@@ -11,6 +11,7 @@ import com.progeo.luaflasher.core.config.FieldKind
 import com.progeo.luaflasher.data.AppSettings
 import com.progeo.luaflasher.data.BundleStore
 import com.progeo.luaflasher.data.ChannelClient
+import com.progeo.luaflasher.data.BackupService
 import com.progeo.luaflasher.data.ProfileStore
 import com.progeo.core.security.SecretCipher
 import com.progeo.luaflasher.data.SettingsRepository
@@ -93,6 +94,7 @@ class AppGraph(context: Context) {
     private val routerCipher = SecretCipher("router-secrets")
     val routerStore = RouterStore(File(context.noBackupFilesDir, "routers.bin"), routerCipher)
     val routerSync = RouterSync(routerStore, RouterBackend(backend))
+    val backup = BackupService(profiles, m5Profiles, routerStore)
     val router = RouterController(
         context = context,
         scope = appScope,

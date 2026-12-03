@@ -1,5 +1,9 @@
 package com.progeo.luaflasher.router
 
+import com.progeo.luaflasher.core.config.LuaJson
+import com.progeo.luaflasher.data.Profile
+import com.progeo.luaflasher.data.ProfileStore
+import com.progeo.teltonika.api.RouterException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -22,7 +26,11 @@ data class RouterWifi(
         return JsonObject(values)
     }
 
-    override fun toString() = "RouterWifi($serial, $ssid, ${if (key == null) "-" else "***"}, factory=$factory)"
+    /** Whether [config] (a profile) uses this network. */
+    fun usedBy(config: JsonObject): Boolean =
+        ((config[SECTION] as? JsonObject)?.get("ssid") as? JsonPrimitive)?.content == ssid
+
+    override fun toString() ="RouterWifi($serial, $ssid, ${if (key == null) "-" else "***"}, factory=$factory)"
 
     companion object {
         const val SECTION = "wifi"
@@ -31,6 +39,17 @@ data class RouterWifi(
         fun of(routers: List<RouterRecord>): List<RouterWifi> = routers
             .sortedByDescending { it.lastSeen.orEmpty() }
             .mapNotNull { r -> of(r) }
+
+        /**
+         * Writes [wifi] into the profile's `wifi` section and saves it. Works from the stored router
+         * record: no connection to the router is needed. Returns the saved profile.
+         */
+        suspend fun link(profiles: ProfileStore, profileId: String, wifi: RouterWifi): Profile {
+            val profile = profiles.get(profileId) ?: throw RouterException("The profile no longer exists.")
+            val linked = profile.copy(config = LuaJson.with(profile.config, SECTION, wifi.section(profile.config[SECTION] as? JsonObject)))
+            profiles.save(linked)
+            return linked
+        }
 
         fun of(r: RouterRecord): RouterWifi? {
             val access = r.access ?: r.factoryAccess

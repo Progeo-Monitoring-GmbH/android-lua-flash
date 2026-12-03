@@ -315,7 +315,13 @@ private fun SetupChecklist(s: RouterUi, record: RouterRecord?) {
             dismissButton = { TextButton(onClick = { wifiChange = null }) { Text("Cancel") } },
         )
     }
-    if (chooseProfile) ProfilePickerDialog(onDismiss = { chooseProfile = false })
+    if (chooseProfile) {
+        ProfilePickerDialog(
+            wifi = record?.let(RouterWifi::of),
+            onDismiss = { chooseProfile = false },
+            onPick = { controller.copyWifiToProfile(it.id) },
+        )
+    }
     if (reportOpen) {
         var note by remember { mutableStateOf("") }
         AlertDialog(
@@ -509,45 +515,6 @@ private fun NetworkSection(s: RouterUi) {
         Text("Connected devices (${s.leases.size})", style = MaterialTheme.typography.bodyMedium)
         s.leases.forEach { l -> Field(l.hostname ?: "device", listOfNotNull(l.ip, l.mac).joinToString(" · ")) }
     }
-}
-
-/** The microBOX profiles on the phone; one tap writes this router's Wi-Fi into the chosen one. */
-@Composable
-private fun ProfilePickerDialog(onDismiss: () -> Unit) {
-    val graph = LocalContext.current.graph
-    val profiles by graph.profiles.profiles.collectAsState()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Which microBOX profile?") },
-        text = {
-            if (profiles.isEmpty()) {
-                Text("No profiles on the phone. Create one in Profiles first.")
-            } else {
-                LazyColumn {
-                    items(profiles, key = { it.id }) { p ->
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onDismiss()
-                                    graph.router.copyWifiToProfile(p.id)
-                                }
-                                .padding(vertical = 10.dp),
-                        ) {
-                            Text(p.name, style = MaterialTheme.typography.bodyLarge)
-                            val ssid = ((p.config[RouterWifi.SECTION] as? JsonObject)?.get("ssid") as? JsonPrimitive)?.content
-                            Text(
-                                if (ssid.isNullOrEmpty()) "no Wi-Fi set" else "now: $ssid",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
 }
 
 @Composable

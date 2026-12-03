@@ -46,6 +46,14 @@ class RouterWifiTest {
     }
 
     @Test
+    fun `profile uses the router's wifi when the ssid matches`() {
+        val wifi = RouterWifi("B2", "B2", "site-4711", "new-key", factory = false)
+        assertTrue(wifi.usedBy(JsonObject(mapOf("wifi" to JsonObject(mapOf("ssid" to JsonPrimitive("site-4711")))))))
+        assertFalse(wifi.usedBy(JsonObject(mapOf("wifi" to JsonObject(mapOf("ssid" to JsonPrimitive("other")))))))
+        assertFalse(wifi.usedBy(JsonObject(emptyMap())))
+    }
+
+    @Test
     fun `key is not in toString`() {
         assertFalse("new-key" in RouterWifi("B2", "B2", "site", "new-key", factory = false).toString())
     }

@@ -92,6 +92,8 @@ fun SettingsScreen(onImpressum: () -> Unit) {
             Text("Server: ${settings.backendUrl}", style = MaterialTheme.typography.bodySmall)
         }
 
+        BackupSection()
+
         Section("Boards") {
             SwitchRow(
                 "Board has auto-reset (DTR/RTS)",

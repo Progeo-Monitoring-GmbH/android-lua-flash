@@ -1,6 +1,7 @@
 package com.progeo.luaflasher.router
 
 import com.progeo.core.security.SecretCipher
+import com.progeo.luaflasher.data.StoreGuard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -94,6 +95,10 @@ class RouterStore(private val file: File, private val cipher: SecretCipher) {
     private data class Stored(val format: Int = 1, val routers: List<RouterRecord> = emptyList(), val outbox: List<OutboxOp> = emptyList())
 
     private val mutex = Mutex()
+    private val guard = StoreGuard(file)
+
+    /** Why the routers could not be read; while set, nothing is saved (see [StoreGuard]). */
+    val loadError: StateFlow<String?> = guard.error
     private val _routers = MutableStateFlow<List<RouterRecord>>(emptyList())
     val routers: StateFlow<List<RouterRecord>> = _routers.asStateFlow()
     private val _outbox = MutableStateFlow<List<OutboxOp>>(emptyList())
@@ -103,12 +108,18 @@ class RouterStore(private val file: File, private val cipher: SecretCipher) {
 
     fun hasPending(serial: String) = _outbox.value.any { it.serial == serial }
 
-    suspend fun load() = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            if (!file.isFile) return@withLock
-            val stored = runCatching { json.decodeFromString<Stored>(cipher.decrypt(file.readText())) }.getOrNull() ?: return@withLock
-            _routers.value = stored.routers.sortedBy { it.serial }
-            _outbox.value = stored.outbox
+    suspend fun load() = withContext(Dispatchers.IO) { mutex.withLock { loadLocked() } }
+
+    private fun loadLocked() {
+        try {
+            if (file.isFile) {
+                val stored = json.decodeFromString<Stored>(cipher.decrypt(file.readText()))
+                _routers.value = stored.routers.sortedBy { it.serial }
+                _outbox.value = stored.outbox
+            }
+            guard.loadedOk()
+        } catch (e: Exception) {
+            guard.loadFailed(e)
         }
     }
 
@@ -128,12 +139,25 @@ class RouterStore(private val file: File, private val cipher: SecretCipher) {
 
     suspend fun done(op: OutboxOp) = write { routers, outbox -> Triple(routers, outbox - op, Unit) }
 
+    /**
+     * Restore: adds the routers whose serial is not on the phone, with their unsent changes from
+     * [outbox]. Routers on the phone are left as they are. Returns how many were added.
+     */
+    suspend fun addMissing(incoming: List<RouterRecord>, outbox: List<OutboxOp>): Int = write { routers, queue ->
+        val serials = routers.map { it.serial }.toSet()
+        val new = incoming.distinctBy { it.serial }.filter { it.serial !in serials }
+        val newSerials = new.map { it.serial }.toSet()
+        val ops = outbox.filter { it.serial in newSerials && it !in queue }.distinct()
+        Triple(routers + new, queue + ops, new.size)
+    }
+
     suspend fun delete(serial: String) =
         write { routers, outbox -> Triple(routers.filter { it.serial != serial }, outbox.filter { it.serial != serial }, Unit) }
 
     private suspend fun <T> write(change: (List<RouterRecord>, List<OutboxOp>) -> Triple<List<RouterRecord>, List<OutboxOp>, T>): T =
         withContext(Dispatchers.IO) {
             mutex.withLock {
+                guard.checkWritable(::loadLocked)
                 val (routers, outbox, result) = change(_routers.value, _outbox.value)
                 val sorted = routers.sortedBy { it.serial }
                 val text = cipher.encrypt(json.encodeToString(Stored.serializer(), Stored(routers = sorted, outbox = outbox)))

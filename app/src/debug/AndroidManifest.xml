@@ -5,5 +5,9 @@
         <receiver
             android:name=".debug.DemoStateReceiver"
             android:exported="true" />
+        <!-- Rescue: decrypted profiles and routers into the app's private cache (see the class). -->
+        <receiver
+            android:name=".debug.ExportReceiver"
+            android:exported="true" />
     </application>
 </manifest>

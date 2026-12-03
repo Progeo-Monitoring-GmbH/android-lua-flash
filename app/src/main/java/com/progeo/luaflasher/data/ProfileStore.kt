@@ -64,13 +64,19 @@ class ProfileStore(
     private data class StoredFile(val format: Int = 2, val profiles: List<StoredProfile>)
 
     private val mutex = Mutex()
+    private val guard = StoreGuard(file)
     private val _profiles = MutableStateFlow<List<Profile>>(emptyList())
     val profiles: StateFlow<List<Profile>> = _profiles.asStateFlow()
 
+    /** Why the profiles could not be read; while set, nothing is saved (see [StoreGuard]). */
+    val loadError: StateFlow<String?> = guard.error
+
     fun get(id: String?): Profile? = _profiles.value.firstOrNull { it.id == id }
 
-    suspend fun load() = withContext(Dispatchers.IO) {
-        mutex.withLock {
+    suspend fun load() = withContext(Dispatchers.IO) { mutex.withLock { loadLocked() } }
+
+    private fun loadLocked() {
+        try {
             _profiles.value = if (file.isFile) {
                 val stored = BundleFormat.json.decodeFromString<StoredFile>(file.readText())
                 stored.profiles.map { p ->
@@ -81,12 +87,27 @@ class ProfileStore(
             } else {
                 emptyList()
             }
+            guard.loadedOk()
+        } catch (e: Exception) {
+            guard.loadFailed(e)
         }
     }
 
     suspend fun save(profile: Profile) = write { list -> list.filter { it.id != profile.id } + profile }
 
     suspend fun delete(id: String) = write { list -> list.filter { it.id != id } }
+
+    /** Restore: adds the profiles whose id is not on the phone; returns how many. */
+    suspend fun addMissing(incoming: List<Profile>): Int {
+        var added = 0
+        write { list ->
+            val ids = list.map { it.id }.toSet()
+            val new = incoming.distinctBy { it.id }.filter { it.id !in ids }
+            added = new.size
+            list + new
+        }
+        return added
+    }
 
     /**
      * Stores a config read from a board over USB, named after its device hash. A profile with
@@ -104,6 +125,7 @@ class ProfileStore(
 
     private suspend fun write(change: (List<Profile>) -> List<Profile>) = withContext(Dispatchers.IO) {
         mutex.withLock {
+            guard.checkWritable(::loadLocked)
             val updated = change(_profiles.value).sortedBy { it.name.lowercase() }
             val stored = StoredFile(
                 profiles = updated.map { p ->

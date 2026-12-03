@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -38,10 +39,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.progeo.luaflasher.core.config.LuaJson
+import com.progeo.core.ui.MessageCard
 import com.progeo.luaflasher.data.Profile
+import com.progeo.luaflasher.data.StoreUnreadableException
 import com.progeo.luaflasher.graph
 import com.progeo.luaflasher.m5.M5Source
 import com.progeo.luaflasher.ui.SwipeToDelete
+import com.progeo.luaflasher.router.RouterWifi
+import com.progeo.luaflasher.ui.routers.RouterPickerDialog
+import com.progeo.luaflasher.ui.routers.rememberWifiLinker
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -64,6 +70,13 @@ fun ProfilesScreen(
     val profiles by graph.profiles.profiles.collectAsState()
     val m5Profiles by graph.m5Profiles.profiles.collectAsState()
     var confirmDelete by remember { mutableStateOf<Profile?>(null) }
+    val loadError by graph.profiles.loadError.collectAsState()
+    val m5LoadError by graph.m5Profiles.loadError.collectAsState()
+    var deleteError by remember { mutableStateOf<String?>(null) }
+    val routers by graph.routerStore.routers.collectAsState()
+    val routerWifis = remember(routers) { RouterWifi.of(routers) }
+    var linkProfile by remember { mutableStateOf<Profile?>(null) }
+    val link = rememberWifiLinker()
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -72,6 +85,7 @@ fun ProfilesScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { Text("Profiles", style = MaterialTheme.typography.headlineMedium) }
+            listOfNotNull(loadError, m5LoadError, deleteError).forEach { item { MessageCard(it) } }
             item {
                 Text(
                     "A profile is a complete device_config.lua, named after its device hash. Scan it from a config QR code " +
@@ -145,9 +159,19 @@ fun ProfilesScreen(
                             val summary = listOfNotNull(
                                 value("device.project_id")?.let { "project $it" },
                                 value("device.model"),
-                                value("wifi.ssid")?.let { "Wi-Fi $it" },
                             ).joinToString(" · ")
                             if (summary.isNotEmpty()) Text(summary, style = MaterialTheme.typography.bodySmall)
+                            val ssid = value("wifi.ssid")
+                            val router = routerWifis.firstOrNull { it.usedBy(p.config) }
+                            Text(
+                                when {
+                                    ssid == null -> "no Wi-Fi set"
+                                    router != null -> "Wi-Fi $ssid · router ${router.label}"
+                                    else -> "Wi-Fi $ssid"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (router != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                             p.boardReadAt?.let {
                                 Text(
                                     "read from board · ${it.take(16).replace('T', ' ')}",
@@ -156,6 +180,7 @@ fun ProfilesScreen(
                                 )
                             }
                         }
+                        IconButton(onClick = { linkProfile = p }) { Icon(Icons.Default.Router, contentDescription = "Wi-Fi from a router") }
                         IconButton(onClick = { onFlash(p.id) }) { Icon(Icons.Default.FlashOn, contentDescription = "Flash") }
                         IconButton(onClick = { confirmDelete = p }) { Icon(Icons.Default.Delete, contentDescription = "Delete") }
                     }
@@ -165,6 +190,15 @@ fun ProfilesScreen(
         }
     }
 
+    linkProfile?.let { p ->
+        RouterPickerDialog(
+            routers = routerWifis,
+            currentSsid = (LuaJson.get(p.config, "wifi.ssid") as? JsonPrimitive)?.content,
+            onDismiss = { linkProfile = null },
+            onPick = { wifi -> link(p.id, wifi) },
+        )
+    }
+
     confirmDelete?.let { p ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
@@ -172,7 +206,14 @@ fun ProfilesScreen(
             text = { Text("The profile is removed from this phone. Boards already flashed with it keep their config.") },
             confirmButton = {
                 TextButton(onClick = {
-                    scope.launch { graph.profiles.delete(p.id) }
+                    scope.launch {
+                        deleteError = try {
+                            graph.profiles.delete(p.id)
+                            null
+                        } catch (e: StoreUnreadableException) {
+                            e.message
+                        }
+                    }
                     confirmDelete = null
                 }) { Text("Delete") }
             },
