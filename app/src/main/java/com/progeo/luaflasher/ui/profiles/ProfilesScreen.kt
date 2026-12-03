@@ -181,16 +181,16 @@ fun ProfilesScreen(
                         .clickable { onEdit(p.id) },
                 ) {
                     val router = routerWifis.firstOrNull { it.usedBy(p.config) }
+                    fun value(path: String) = (LuaJson.get(p.config, path) as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+                    val ssid = value("wifi.ssid")
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(p.name, style = MaterialTheme.typography.titleMedium)
-                            fun value(path: String) = (LuaJson.get(p.config, path) as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
                             val summary = listOfNotNull(
                                 value("device.project_id")?.let { tr("project $it", "Projekt $it") },
                                 value("device.model"),
                             ).joinToString(" · ")
                             if (summary.isNotEmpty()) Text(summary, style = MaterialTheme.typography.bodySmall)
-                            val ssid = value("wifi.ssid")
                             Text(
                                 when {
                                     ssid == null -> tr("no Wi-Fi set", "kein WLAN gesetzt")
@@ -210,15 +210,19 @@ fun ProfilesScreen(
                             AssignedLabels(p.assigned, divergent = p.id in divergent)
                         }
                         IconButton(onClick = { linkProfile = p }) {
-                            // Green: the profile's Wi-Fi is one of the routers on the phone.
+                            // Green: the profile's Wi-Fi is one of the routers on the phone. Gray: no Wi-Fi set.
                             Icon(
                                 Icons.Default.Router,
-                                contentDescription = if (router != null) {
-                                    tr("Wi-Fi from router ${router.label}", "WLAN von Router ${router.label}")
-                                } else {
-                                    tr("Wi-Fi from a router", "WLAN von einem Router")
+                                contentDescription = when {
+                                    router != null -> tr("Wi-Fi from router ${router.label}", "WLAN von Router ${router.label}")
+                                    ssid == null -> tr("No Wi-Fi set: take it from a router", "Kein WLAN gesetzt: von einem Router übernehmen")
+                                    else -> tr("Wi-Fi from a router", "WLAN von einem Router")
                                 },
-                                tint = if (router != null) StatusColors.ok else LocalContentColor.current,
+                                tint = when {
+                                    router != null -> StatusColors.ok
+                                    ssid == null -> MaterialTheme.colorScheme.outline
+                                    else -> LocalContentColor.current
+                                },
                             )
                         }
                         IconButton(onClick = { onFlash(p.id) }) { Icon(Icons.Default.FlashOn, contentDescription = tr("Flash", "Flashen")) }
