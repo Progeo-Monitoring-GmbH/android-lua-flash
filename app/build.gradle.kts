@@ -2,6 +2,8 @@ import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import java.util.Base64
 
+// The Android app: activity, foreground services, USB serial, the router's network, background sync.
+// Everything else (stores, sessions, screens) is in :shared, which iOS uses too.
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -13,15 +15,14 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.progeo.luaflasher"
+        // ProGeo Toolbox: a new app ID (the Kotlin packages keep com.progeo.luaflasher). Users of the
+        // old app move their profiles and routers with the encrypted backup. Also the iOS bundle ID.
+        applicationId = "com.progeo.toolbox"
         minSdk = 29
         targetSdk = 36
-        // Compared with min_app_version of the channel files; raise it by one for every Play upload.
-        versionCode = 2
-        versionName = "0.2.0"
-
-        // ProGeo backend for the login (API.md: not hard-coded in the code).
-        buildConfigField("String", "BACKEND_URL", "\"https://api.progeo.com/\"")
+        // gradle.properties (luaflasher.*): the same values go into :shared's BuildInfo for iOS.
+        versionCode = providers.gradleProperty("luaflasher.versionCode").get().toInt()
+        versionName = providers.gradleProperty("luaflasher.versionName").get()
     }
 
     // Play upload key. The keystore and its password stay outside the repo, in ~/.gradle/gradle.properties
@@ -60,18 +61,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // The app speaks German and English (Lang.kt, res/xml/locales_config.xml); progeo-core also ships the other
-    // languages of manuSensor, which would mix in on such phones.
+    // The app speaks German and English (Lang.kt, res/xml/locales_config.xml): no other languages from the
+    // libraries' resources. progeo-core's own texts are narrowed in code (ProGeoLanguages.offered).
     androidResources {
         localeFilters += listOf("en", "de")
-    }
-
-    // The texts tests compare are the English ones (Lang), whatever the build machine's language.
-    testOptions {
-        unitTests.all {
-            it.systemProperty("user.language", "en")
-            it.systemProperty("user.country", "US")
-        }
     }
 
     buildFeatures {
@@ -154,32 +147,18 @@ configurations.configureEach {
 }
 
 dependencies {
+    implementation(project(":shared"))
     implementation(project(":lang"))
     implementation(project(":core"))
-    implementation(libs.progeo.core)
     implementation(project(":teltonika"))
+    implementation(libs.progeo.core)
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.lifecycle.runtime.compose)
-    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.service)
-    implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.work.runtime.ktx)
-    implementation(libs.androidx.datastore.preferences)
-    implementation(platform(libs.compose.bom))
-    implementation(libs.compose.ui)
-    implementation(libs.compose.ui.tooling.preview)
-    implementation(libs.compose.material3)
-    implementation(libs.compose.material.icons)
     implementation(libs.usb.serial)
     implementation(libs.okhttp)
-    debugImplementation(libs.compose.ui.tooling)
-
-    testImplementation(libs.junit)
-    testImplementation(libs.kotlin.test)
-    testImplementation(libs.kotlinx.coroutines.test)
-    testImplementation(libs.okhttp.mockwebserver)
-    testImplementation(libs.tink)
+    implementation(libs.ktor.client.okhttp)
 }

@@ -28,8 +28,8 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "lua-flasher"
-include(":lang", ":core", ":teltonika", ":app")
+rootProject.name = "progeo-toolbox"
+include(":lang", ":core", ":teltonika", ":shared", ":app")
 
 // Working on progeo-core at the same time: progeo.core.dir=../progeo-android-core in
 // local.properties builds against that checkout instead of the published package.

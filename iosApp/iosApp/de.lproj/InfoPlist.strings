@@ -1,0 +1,2 @@
+"NSCameraUsageDescription" = "Die Kamera liest QR-Codes: Anmeldecodes, Gerätekonfigurationen und Router-Etiketten.";
+"NSLocalNetworkUsageDescription" = "Die App spricht mit Teltonika-Routern über deren eigenes WLAN, um sie einzurichten und zu aktualisieren.";

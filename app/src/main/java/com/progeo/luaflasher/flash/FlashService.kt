@@ -12,6 +12,7 @@ import androidx.core.app.ServiceCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import com.progeo.lang.tr
+import com.progeo.luaflasher.APP_NAME
 import com.progeo.luaflasher.MainActivity
 import com.progeo.luaflasher.R
 import com.progeo.luaflasher.graph
@@ -65,7 +66,7 @@ class FlashService : LifecycleService() {
 
     private fun notification(text: String) = NotificationCompat.Builder(this, CHANNEL)
         .setSmallIcon(R.drawable.ic_launcher_foreground)
-        .setContentTitle("LUA Flasher")
+        .setContentTitle(APP_NAME)
         .setContentText(text)
         .setOngoing(true)
         .setOnlyAlertOnce(true)

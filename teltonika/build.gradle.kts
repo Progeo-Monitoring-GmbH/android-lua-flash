@@ -1,38 +1,48 @@
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-
 // Teltonika RutOS routers (RUT241, RUT986, RUT901): label codes, the RutOS web API, firmware
-// checks and configuration templates. Plain Kotlin, no Android: the app supplies the
-// OkHttpClient (bound to the router's network). See DRAFT.md.
+// checks and configuration templates. Plain Kotlin for Android and iOS: the app supplies the
+// Ktor HttpClient (bound to the router's network, the router's certificate pinned). See DRAFT.md.
 plugins {
-    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.kotlin.serialization)
 }
 
-java {
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
-}
-
 kotlin {
+    // The JVM flavour serves Android (and the JVM tests); iOS gets klibs.
+    jvm()
+    iosArm64()
+    iosSimulatorArm64()
+
     compilerOptions {
-        jvmTarget.set(JvmTarget.JVM_17)
+        optIn.add("kotlinx.cinterop.ExperimentalForeignApi")
+    }
+
+    sourceSets {
+        commonMain.dependencies {
+            api(libs.kotlinx.coroutines.core)
+            api(libs.kotlinx.serialization.json)
+            api(libs.ktor.client.core)
+            api(libs.okio)
+            api(project(":lang"))
+        }
+        jvmMain.dependencies {
+            // Android: the router client is OkHttp bound to the router's Wi-Fi or cable.
+            api(libs.ktor.client.okhttp)
+            api(libs.okhttp)
+        }
+        iosMain.dependencies {
+            api(libs.ktor.client.darwin)
+        }
+        jvmTest.dependencies {
+            implementation(libs.junit)
+            implementation(libs.kotlin.test.junit)
+            implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.okhttp.mockwebserver)
+            implementation(libs.okhttp.tls)
+        }
     }
 }
 
-dependencies {
-    api(libs.kotlinx.coroutines.core)
-    api(libs.kotlinx.serialization.json)
-    api(libs.okhttp)
-    api(project(":lang"))
-
-    testImplementation(libs.junit)
-    testImplementation(libs.kotlin.test)
-    testImplementation(libs.kotlinx.coroutines.test)
-    testImplementation(libs.okhttp.mockwebserver)
-    testImplementation(libs.okhttp.tls)
-}
-
-tasks.test {
+tasks.named<Test>("jvmTest") {
     // The texts tests compare are the English ones (Lang), whatever the build machine's language.
     systemProperty("user.language", "en")
     systemProperty("user.country", "US")

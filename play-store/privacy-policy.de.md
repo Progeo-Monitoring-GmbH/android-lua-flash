@@ -4,7 +4,7 @@ Die Angaben zur App entsprechen dem Code (Stand 2026-12-03). Den Text anpassen, 
 ändert (neue Daten, neue Dienste, neue Berechtigungen). Die deutsche Fassung ist maßgeblich.
 -->
 
-# Datenschutzhinweis zur App „ProGeo LUA Flasher“
+# Datenschutzhinweis zur App „ProGeo Toolbox“
 
 Stand: 3. Dezember 2026
 

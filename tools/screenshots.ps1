@@ -37,11 +37,11 @@ param(
 
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path (Join-Path $PSScriptRoot "..")
-$package = "com.progeo.luaflasher"
+$package = "com.progeo.toolbox"
 $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } elseif ($env:ANDROID_SDK_ROOT) { $env:ANDROID_SDK_ROOT } else { "$env:LOCALAPPDATA\Android\Sdk" }
 $adb = Join-Path $sdk "platform-tools\adb.exe"
 $emulator = Join-Path $sdk "emulator\emulator.exe"
-$work = Join-Path ([IO.Path]::GetTempPath()) "lua-flasher-screenshots"
+$work = Join-Path ([IO.Path]::GetTempPath()) "progeo-toolbox-screenshots"
 New-Item -ItemType Directory -Force $work | Out-Null
 $warnings = New-Object System.Collections.Generic.List[string]
 $shots = New-Object System.Collections.Generic.List[string]

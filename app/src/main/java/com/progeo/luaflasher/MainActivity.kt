@@ -9,12 +9,6 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import com.progeo.core.ui.login.AuthGate
-import com.progeo.core.ui.theme.ProGeoTheme
-import com.progeo.luaflasher.data.AppSettings
-import com.progeo.luaflasher.ui.AppNavigation
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -29,20 +23,7 @@ class MainActivity : ComponentActivity() {
             registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
                 .launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        setContent {
-            ProGeoTheme {
-                val settings by graph.settings.settings.collectAsState(AppSettings())
-                // The app starts with the login; it stays logged in (tokens in the Keystore).
-                AuthGate(
-                    backend = graph.backend,
-                    appName = getString(R.string.app_name),
-                    appVersion = BuildConfig.VERSION_NAME,
-                    serverLabel = settings.backendUrl
-                        .takeIf { it.trimEnd('/') != AppSettings.DEFAULT_BACKEND_URL.trimEnd('/') }
-                        ?.let { "Server: ${it.removePrefix("https://").trimEnd('/')}" },
-                ) { AppNavigation() }
-            }
-        }
+        setContent { App(graph) }
     }
 
     override fun onResume() {

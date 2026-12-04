@@ -12,12 +12,13 @@ import com.progeo.luaflasher.flash.FlashState
 import com.progeo.luaflasher.flash.Phase
 import com.progeo.luaflasher.graph
 import kotlinx.coroutines.launch
+import okio.Path.Companion.toOkioPath
 
 /**
  * Debug builds only (src/debug): puts the flash wizard into a given step with example data,
  * so every wizard screen can be looked at without a board. Open the wizard first, then:
  *
- *     adb shell am broadcast -n com.progeo.luaflasher/.debug.DemoStateReceiver --es state writing
+ *     adb shell am broadcast -n com.progeo.toolbox/com.progeo.luaflasher.debug.DemoStateReceiver --es state writing
  *
  * States: idle, boot, syncing, writing, normal, installing, done, failed.
  */
@@ -101,7 +102,7 @@ class DemoStateReceiver : BroadcastReceiver() {
             val pending = goAsync()
             context.graph.appScope.launch {
                 try {
-                    context.graph.bundles.add(file, signed = false, keyId = null, notes = "Imported in developer mode")
+                    context.graph.bundles.add(file.toOkioPath(), signed = false, keyId = null, notes = "Imported in developer mode")
                 } catch (e: Exception) {
                     android.util.Log.e("DemoStateReceiver", "import failed", e)
                 } finally {

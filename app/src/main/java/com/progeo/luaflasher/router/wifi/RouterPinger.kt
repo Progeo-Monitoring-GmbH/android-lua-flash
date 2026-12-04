@@ -5,7 +5,6 @@ import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
 import android.system.StructPollfd
-import java.io.Closeable
 import java.io.FileDescriptor
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -18,12 +17,12 @@ import java.net.Socket
  * the kernel fills in identifier and checksum and hands this socket only its own replies. Probes go
  * out on a fixed clock and do not wait for each other, so a slow answer does not delay the next one.
  */
-class IcmpPinger private constructor(private val fd: FileDescriptor, private val host: InetAddress) : Closeable {
+class IcmpPinger private constructor(private val fd: FileDescriptor, private val host: InetAddress) : EchoPinger {
     private val sentAt = HashMap<Int, Long>()
     private val buffer = ByteArray(1500)
 
     /** Sends echo request [seq] (16 bit) now. */
-    fun send(seq: Int) {
+    override fun send(seq: Int) {
         val packet = ByteArray(16)
         packet[0] = 8 // echo request
         packet[6] = (seq shr 8).toByte()
@@ -37,10 +36,11 @@ class IcmpPinger private constructor(private val fd: FileDescriptor, private val
     }
 
     /**
-     * Collects replies until [untilNanos] (System.nanoTime): calls [onReply] with sequence number and
-     * round trip time in ms for each answer to a probe still waiting.
+     * Collects replies for [forNanos]: calls [onReply] with sequence number and round trip time in
+     * ms for each answer to a probe still waiting.
      */
-    fun receive(untilNanos: Long, onReply: (seq: Int, rttMs: Float) -> Unit) {
+    override fun receive(forNanos: Long, onReply: (seq: Int, rttMs: Float) -> Unit) {
+        val untilNanos = System.nanoTime() + forNanos
         val pfd = StructPollfd().apply {
             fd = this@IcmpPinger.fd
             events = OsConstants.POLLIN.toShort()
@@ -69,7 +69,7 @@ class IcmpPinger private constructor(private val fd: FileDescriptor, private val
     }
 
     /** Forgets probe [seq] (it timed out); a late reply is then ignored. */
-    fun forget(seq: Int) {
+    override fun forget(seq: Int) {
         sentAt.remove(seq and 0xFFFF)
     }
 
@@ -98,8 +98,8 @@ class IcmpPinger private constructor(private val fd: FileDescriptor, private val
  * Fallback without ICMP: the time a TCP connection to the router's web server takes to open (one
  * round trip). Blocks for up to [timeoutMs]; null when it failed or timed out.
  */
-class TcpPinger(private val network: Network, private val host: InetAddress, private val port: Int = 443) {
-    fun probe(timeoutMs: Int): Float? {
+class TcpPinger(private val network: Network, private val host: InetAddress, private val port: Int = 443) : ConnectPinger {
+    override fun probe(timeoutMs: Int): Float? {
         val socket: Socket = network.socketFactory.createSocket()
         return try {
             val start = System.nanoTime()
