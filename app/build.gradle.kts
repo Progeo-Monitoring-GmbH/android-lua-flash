@@ -11,11 +11,11 @@ plugins {
 }
 
 android {
-    namespace = "com.progeo.luaflasher"
+    namespace = "com.progeo.toolbox"
     compileSdk = 36
 
     defaultConfig {
-        // ProGeo Toolbox: a new app ID (the Kotlin packages keep com.progeo.luaflasher). Users of the
+        // ProGeo Toolbox: a new app ID, the same as the Kotlin packages (com.progeo.toolbox). Users of the
         // old app move their profiles and routers with the encrypted backup. Also the iOS bundle ID.
         applicationId = "com.progeo.toolbox"
         minSdk = 29

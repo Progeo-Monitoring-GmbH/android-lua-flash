@@ -17,3 +17,4 @@ docs/qr-code.png
 iosApp/*.xcodeproj/
 xcuserdata/
 DerivedData/
+design/

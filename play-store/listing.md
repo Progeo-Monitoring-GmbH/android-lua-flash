@@ -65,7 +65,7 @@ First release for internal testing: microBOX flashing, M5Stack config and firmwa
 
 ## Graphics (needed from closed testing on)
 
-- Icon 512 × 512 PNG: export of the launcher icon (`app/src/main/res/drawable/ic_launcher_foreground.xml`)
+- Icon 512 × 512 PNG: `play-store/icon-512.png` (made with the launcher icon by `node design/logo/export.js`)
 - Feature graphic 1024 × 500 PNG
 - Phone screenshots: from `docs/screenshots/` (`tools/screenshots.ps1`), e.g. home, flash wizard,
   profile list, router setup, bundles. Use screenshots without real device tokens or passwords.

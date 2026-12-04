@@ -8,7 +8,7 @@
   - Flashes LUA_WLAN firmware onto smartex microBOX boards (ESP8266/NodeMCU) over USB-OTG.
   - Sets up and updates Teltonika routers (RUT241/986/901) over their web API.
   - Services M5Stack CoreS3 devices running the ProGeo MicroPython firmware.
-- **App ID:** `com.progeo.toolbox` on both platforms. The Kotlin packages stay `com.progeo.luaflasher`. Users of the old app move their data with the encrypted backup (*Settings → Backup*).
+- **App ID:** `com.progeo.toolbox` on both platforms. The Kotlin packages are `com.progeo.toolbox` as well. Users of the old app move their data with the encrypted backup (*Settings → Backup*).
 - **Build:**
   - Android: `./gradlew assembleDebug`.
   - Tests: `./gradlew :lang:jvmTest :core:jvmTest :teltonika:jvmTest :shared:testAndroidHostTest`.
