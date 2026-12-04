@@ -2,153 +2,58 @@ package com.progeo.luaflasher
 
 import android.app.Application
 import android.content.Context
-import com.progeo.core.auth.AuthState
-import com.progeo.core.auth.BackendClient
-import com.progeo.core.auth.EncryptedTokenStore
-import com.progeo.luaflasher.core.bundle.PublicKeys
-import com.progeo.luaflasher.core.bundle.SignatureVerifier
-import com.progeo.luaflasher.core.config.ConfigTemplate
-import com.progeo.luaflasher.core.config.FieldKind
-import com.progeo.luaflasher.data.AppSettings
-import com.progeo.luaflasher.data.AssignedSync
-import com.progeo.luaflasher.data.BundleStore
-import com.progeo.luaflasher.data.ChannelClient
-import com.progeo.luaflasher.data.BackupService
-import com.progeo.luaflasher.data.ProfileStore
+import android.content.Intent
+import android.os.Build
+import androidx.core.content.ContextCompat
+import com.progeo.core.i18n.ProGeoLanguages
 import com.progeo.core.security.SecretCipher
-import com.progeo.lang.Lang
-import com.progeo.luaflasher.data.SettingsRepository
-import com.progeo.luaflasher.data.SyncRepository
 import com.progeo.luaflasher.data.SyncWorker
-import com.progeo.luaflasher.flash.BoardConfigReader
-import com.progeo.luaflasher.flash.FlashSession
-import com.progeo.luaflasher.m5.M5FirmwareStore
-import com.progeo.luaflasher.m5.M5ProfileStore
-import com.progeo.luaflasher.m5.M5Session
-import com.progeo.luaflasher.router.RouterBackend
-import com.progeo.luaflasher.router.RouterController
-import com.progeo.luaflasher.router.RouterFirmwareStore
-import com.progeo.luaflasher.router.RouterStore
-import com.progeo.luaflasher.router.RouterSync
+import com.progeo.luaflasher.flash.FlashService
+import com.progeo.luaflasher.platform.AppBuild
+import com.progeo.luaflasher.platform.AppPlatform
+import com.progeo.luaflasher.platform.BackgroundWork
+import com.progeo.luaflasher.router.AndroidRouterNetwork
+import com.progeo.luaflasher.router.RouterService
+import com.progeo.luaflasher.router.wifi.AndroidWifiProbes
 import com.progeo.luaflasher.usb.UsbSerialManager
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
+import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
+import io.ktor.client.engine.okhttp.OkHttp
 import okhttp3.OkHttpClient
-import java.io.File
-import java.util.concurrent.TimeUnit
+import okio.FileSystem
+import okio.Path.Companion.toOkioPath
 
-/** Manual dependency container; one per process. */
-class AppGraph(context: Context) {
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val settings = SettingsRepository(context)
-    val publicKeys: PublicKeys = PublicKeys.parse(context.assets.open("firmware-signing.pub.json").use { String(it.readBytes()) })
+/** What only Android can do, for the common app in :shared. */
+class AndroidPlatform(private val context: Context) : AppPlatform {
+    override val fileSystem: FileSystem = FileSystem.SYSTEM
+    override val filesDir = context.filesDir.toOkioPath()
+    override val noBackupDir = context.noBackupFilesDir.toOkioPath()
+    override val cacheDir = context.cacheDir.toOkioPath()
 
-    /**
-     * LUA_WLAN bundles and router firmware: every key except the M5 pipeline keys (`mstack-*`). Those sit
-     * in the m5-stack CI, so they may only ever vouch for M5 releases.
-     */
-    val verifier = SignatureVerifier(PublicKeys(publicKeys.keys.filterKeys { !it.startsWith(M5_KEY_PREFIX) }))
+    // From keys/ via the build (FirmwareKeysTask): debug builds may carry test keys on top.
+    override val firmwareKeysJson: String =
+        context.assets.open("firmware-signing.pub.json").use { it.readBytes().decodeToString() }
 
-    /** M5 releases (mstack channel): every key. */
-    private val m5Verifier = SignatureVerifier(publicKeys)
+    override val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}"
 
-    // No CookieJar: the backend authenticates with the bearer header only (API.md).
-    private val http = OkHttpClient.Builder()
-        // The backend answers its texts ("reason") in the app's language.
-        .addInterceptor { chain -> chain.proceed(chain.request().newBuilder().header("Accept-Language", Lang.code).build()) }
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .build()
+    private val okHttp = OkHttpClient()
 
-    /** Template for the profile editor when no bundle is on the phone yet. */
-    val fallbackTemplate: String = context.assets.open("device_config.lua.template").use { String(it.readBytes()) }
-    private val fallback = ConfigTemplate.parse(fallbackTemplate)
+    override fun secretCipher(alias: String) = SecretCipher(alias)
 
-    /** Field types from the built-in template, to read old dotted-path profiles. */
-    val fieldKind: (String) -> FieldKind? = { path -> fallback.field(path)?.kind }
-
-    val bundles = BundleStore(File(context.filesDir, "bundles"))
-    val channels = ChannelClient(http, verifier, File(context.filesDir, "channels"))
-    val sync = SyncRepository(settings, channels, bundles, File(context.filesDir, "downloads"), BuildConfig.VERSION_CODE)
-    // Same key alias as before the move to progeo-core: existing profiles stay readable.
-    val profiles = ProfileStore(File(context.filesDir, "profiles.json"), SecretCipher("profile-secrets"), fieldKind)
-    val usb = UsbSerialManager(context)
-    val flash = FlashSession(context, bundles, usb, settings)
-    val boardReader = BoardConfigReader(usb, flash)
-
-    // M5Stack with the MicroPython firmware: profiles from its config QR code, releases from the mstack channel.
-    val m5Profiles = M5ProfileStore(File(context.filesDir, "m5-profiles.json"), SecretCipher("profile-secrets"))
-    val m5Firmware = M5FirmwareStore(http, m5Verifier, File(context.filesDir, "m5-firmware"), BuildConfig.VERSION_CODE)
-    val m5 = M5Session(appScope, usb, flash, m5Firmware, m5Profiles).also { session -> flash.portBusy = { session.isActive } }
-
-    /** Syncs the M5 releases with the current firmware base URL. */
-    suspend fun syncM5(): Result<Unit> = m5Firmware.sync(settings.current().baseUrl)
-
-    @Volatile
-    var backendUrl: String = AppSettings.DEFAULT_BACKEND_URL
-        private set
-    val backend = BackendClient(
-        baseUrl = { backendUrl },
-        tokens = EncryptedTokenStore(File(context.noBackupFilesDir, "backend-tokens.bin"), SecretCipher("backend-tokens")),
-        base = http,
-    )
-
-    // Routers (DRAFT.md): records and outbox encrypted on the phone, firmware from the release server.
-    private val routerCipher = SecretCipher("router-secrets")
-    val routerStore = RouterStore(File(context.noBackupFilesDir, "routers.bin"), routerCipher)
-    val routerSync = RouterSync(routerStore, RouterBackend(backend))
-    val backup = BackupService(profiles, m5Profiles, routerStore)
-
-    /** What staff assigned to this user on the server: profiles and routers, loaded on their own. */
-    val assigned = AssignedSync(backend, profiles, m5Profiles, routerSync)
-    val router = RouterController(
-        context = context,
-        scope = appScope,
-        store = routerStore,
-        sync = routerSync,
-        backend = RouterBackend(backend),
-        firmware = RouterFirmwareStore(http, verifier, File(context.filesDir, "router-firmware")),
-        settings = settings,
-        profiles = profiles,
-        http = http,
-        cipher = routerCipher,
-        backupDir = File(context.noBackupFilesDir, "router-backups"),
-    )
-
-    init {
-        appScope.launch { settings.settings.collect { backendUrl = it.backendUrl } }
+    override fun httpClient(block: HttpClientConfig<*>.() -> Unit): HttpClient = HttpClient(OkHttp) {
+        engine { preconfigured = okHttp }
+        block()
     }
 
-    /**
-     * Checks the assignments now and after every login (another user may get other ones). Call
-     * after the stores are loaded: the merge compares with what is on the phone.
-     */
-    fun watchAssignments() {
-        appScope.launch {
-            backend.state
-                // The user while logged in (null: logged out) - a new login is a new value.
-                .map { state -> (state as? AuthState.LoggedIn)?.let { it.username.orEmpty() } }
-                .distinctUntilChanged()
-                .filterNotNull()
-                .collect { assigned.check() }
+    override val serialPorts = UsbSerialManager(context)
+    override val routerNetwork = AndroidRouterNetwork(context, okHttp)
+    override val wifiProbes = AndroidWifiProbes(context)
+
+    override fun keepAlive(work: BackgroundWork) {
+        when (work) {
+            BackgroundWork.FLASH -> ContextCompat.startForegroundService(context, Intent(context, FlashService::class.java))
+            BackgroundWork.ROUTER -> RouterService.start(context)
         }
-    }
-
-    companion object {
-        /** Key IDs of the M5 release pipeline (keys/firmware-signing.pub.json). */
-        const val M5_KEY_PREFIX = "mstack-"
-    }
-
-    /** The template of the newest bundle on the phone, else the built-in copy. */
-    suspend fun currentTemplate(): ConfigTemplate {
-        val newest = bundles.bundles.value.maxByOrNull { it.created ?: "" }
-        val source = newest?.let { runCatching { bundles.load(it.id).template }.getOrNull() } ?: fallbackTemplate
-        return ConfigTemplate.parse(source)
     }
 }
 
@@ -158,20 +63,11 @@ class LuaFlasherApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        graph = AppGraph(this)
-        graph.appScope.launch {
-            graph.profiles.load()
-            graph.m5Profiles.load()
-            graph.m5Firmware.loadCached()
-            graph.routerStore.load()
-            graph.router.firmware.loadCached()
-            graph.sync.loadCached()
-            // The configurations assigned to this user: now (if logged in) and after each login.
-            graph.watchAssignments()
-            // Sync on app start; offline this just fails quietly and the cache stays in use.
-            graph.sync.sync()
-            graph.syncM5()
-        }
+        AppBuild.debug = BuildConfig.DEBUG
+        // The app speaks German and English; progeo-core's texts follow.
+        ProGeoLanguages.offered = setOf(ProGeoLanguages.ENGLISH, ProGeoLanguages.GERMAN)
+        graph = AppGraph(AndroidPlatform(this))
+        graph.start()
         SyncWorker.schedule(this)
     }
 }

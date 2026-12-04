@@ -12,7 +12,7 @@ reach the testers through the Play Store like any other app update.
 
 Why internal testing and not a private app through Managed Google Play: the users don't need
 company phones managed by an EMM, a normal Google account is enough. Internal testing releases are
-not reviewed by Google and need no Data safety form. The app ID `com.progeo.luaflasher` also stays
+not reviewed by Google and need no Data safety form. The app ID `com.progeo.toolbox` also stays
 free: a private Managed Google Play app can never become public, a test track app can move to
 closed testing or production later.
 
@@ -46,7 +46,7 @@ Limits of internal testing:
 2. **Upload keystore** (once, see the [main README](../README.md#release-google-play)). Keep it and its password in the
    password manager. If it is lost, Google can reset the upload key (Play App Signing), the app
    itself is not lost.
-3. **Create the app** (Play Console → Create app): name `ProGeo LUA Flasher` (see [listing.md](listing.md)),
+3. **Create the app** (Play Console → Create app): name `ProGeo Toolbox` (see [listing.md](listing.md)),
    default language English (United States), app, free.
 4. **Testers:** Test and release → Testing → Internal testing → Testers → create an email list
    (e.g. `ProGeo technicians`) with the testers' Google accounts → save. Copy the **opt-in link**

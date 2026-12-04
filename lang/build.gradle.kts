@@ -1,27 +1,22 @@
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-
-// The app's two languages (German, English) for every module - also the plain Kotlin ones
-// (:core, :teltonika), which have no Android resources. See Lang.kt.
+// The app's two languages (German, English) for every module and both platforms. See Lang.kt.
 plugins {
-    alias(libs.plugins.kotlin.jvm)
-}
-
-java {
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
+    alias(libs.plugins.kotlin.multiplatform)
 }
 
 kotlin {
-    compilerOptions {
-        jvmTarget.set(JvmTarget.JVM_17)
+    // The JVM flavour serves Android (and the JVM tests); iOS gets klibs.
+    jvm()
+    iosArm64()
+    iosSimulatorArm64()
+
+    sourceSets {
+        jvmTest.dependencies {
+            implementation(libs.junit)
+            implementation(libs.kotlin.test.junit)
+        }
     }
 }
 
-dependencies {
-    testImplementation(libs.junit)
-    testImplementation(libs.kotlin.test)
-}
-
-tasks.test {
+tasks.named<Test>("jvmTest") {
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }

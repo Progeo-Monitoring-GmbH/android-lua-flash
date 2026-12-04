@@ -1,0 +1,40 @@
+# The Xcode project of the iOS app, for XcodeGen (https://github.com/yonaskolb/XcodeGen):
+#   brew install xcodegen && cd iosApp && xcodegen
+# then open ProGeoToolbox.xcodeproj. The project file is generated, not checked in.
+#
+# The app itself is Kotlin (:shared, framework "Shared"); the build phase below compiles it with
+# Gradle. Swift only starts it and supplies CryptoKit (CryptoKitBridge.swift).
+name: ProGeoToolbox
+options:
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    # Keep in step with luaflasher.versionName / versionCode in gradle.properties.
+    MARKETING_VERSION: "0.2.0"
+    CURRENT_PROJECT_VERSION: "2"
+    DEVELOPMENT_TEAM: ""
+targets:
+  ProGeoToolbox:
+    type: application
+    platform: iOS
+    sources:
+      - path: iosApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.progeo.toolbox
+        PRODUCT_NAME: ProGeo Toolbox
+        INFOPLIST_FILE: iosApp/Info.plist
+        CODE_SIGN_ENTITLEMENTS: iosApp/iosApp.entitlements
+        TARGETED_DEVICE_FAMILY: "1,2"
+        FRAMEWORK_SEARCH_PATHS: "$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
+        OTHER_LDFLAGS: ["$(inherited)", "-framework", "Shared"]
+        # The Gradle build phase reads and writes outside the sandbox.
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    preBuildScripts:
+      - name: Compile Kotlin (Shared.framework)
+        basedOnDependencyAnalysis: false
+        script: |
+          cd "$SRCROOT/.."
+          sh ./gradlew :shared:embedAndSignAppleFrameworkForXcode

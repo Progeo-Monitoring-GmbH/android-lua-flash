@@ -4,7 +4,7 @@ The statements about the app match the code (as of 2026-12-03). Update this text
 changes (new data, new services, new permissions). The German version is authoritative.
 -->
 
-# Privacy notice for the app "ProGeo LUA Flasher"
+# Privacy notice for the app "ProGeo Toolbox"
 
 As of: 3 December 2026
 

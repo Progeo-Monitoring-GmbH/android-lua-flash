@@ -16,7 +16,7 @@ text below.
 
 ## Feature description
 
-> ProGeo LUA Flasher is the service app ProGeo technicians use to install firmware on ProGeo
+> ProGeo Toolbox is the service app ProGeo technicians use to install firmware on ProGeo
 > monitoring devices on site. The connectedDevice foreground service keeps the connection to the
 > device the technician is working on open in two cases:
 >
@@ -48,7 +48,7 @@ About 60–90 seconds, both parts in one video:
 **Part 1: flashing a board**
 
 1. Open the app, connect a microBOX board with the USB-OTG cable, pick a profile and start flashing.
-   The notification "LUA Flasher" appears.
+   The notification "ProGeo Toolbox" appears.
 2. Follow the first step (jumper, RST). While "Writing firmware … %" runs, press Home or turn the
    screen off for a few seconds.
 3. Return to the app: the progress went on. Finish the job: the notification disappears.

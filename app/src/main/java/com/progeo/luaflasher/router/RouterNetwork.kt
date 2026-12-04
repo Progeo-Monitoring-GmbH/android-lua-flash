@@ -8,9 +8,10 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.wifi.WifiNetworkSpecifier
 import android.os.Build
-import com.progeo.lang.tr
-import com.progeo.teltonika.api.RouterException
+import com.progeo.teltonika.tls.CertificatePin
 import com.progeo.teltonika.tls.PinningTrustManager
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Dns
@@ -20,24 +21,8 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-class RouterWifiException(ssid: String) : RouterException(
-    tr(
-        "The phone could not join the Wi-Fi \"$ssid\". Is the router on and close by? Allow the connection when Android asks.",
-        "Das Handy konnte sich nicht mit dem WLAN \"$ssid\" verbinden. Ist der Router an und in der Nähe? Erlaube die " +
-            "Verbindung, wenn Android fragt.",
-    ),
-    "WifiNetworkSpecifier for $ssid unavailable",
-)
-
-class NoCableException : RouterException(
-    tr(
-        "No network cable found. Connect the router with a USB Ethernet adapter.",
-        "Kein Netzwerkkabel gefunden. Schließ den Router mit einem USB-Ethernet-Adapter an.",
-    ),
-)
-
 /** The network to the router, and the router's address on it. */
-data class RouterLink(val network: Network, val gateway: String?, val viaCable: Boolean)
+data class AndroidRouterLink(val network: Network, override val gateway: String?, override val viaCable: Boolean) : RouterLink
 
 /**
  * The path from the phone to the router. The router's Wi-Fi usually has no internet (no SIM yet),
@@ -46,16 +31,18 @@ data class RouterLink(val network: Network, val gateway: String?, val viaCable: 
  * the [Network] use the router. The router's HTTP client is bound to it ([httpClient]); the
  * backend keeps using the default network.
  */
-class RouterNetwork(context: Context) {
+class AndroidRouterNetwork(context: Context, private val base: OkHttpClient) : RouterNetwork {
     private val cm = context.getSystemService(ConnectivityManager::class.java)
     private var callback: ConnectivityManager.NetworkCallback? = null
 
     @Volatile
-    var lost: Boolean = false
+    override var lost: Boolean = false
         private set
 
+    override val cableSupported = true
+
     /** Joins [ssid]; suspends until Android connected or gave up (after [timeoutMs]). */
-    suspend fun joinWifi(ssid: String, passphrase: String?, timeoutMs: Int = 60_000): RouterLink {
+    override suspend fun joinWifi(ssid: String, passphrase: String?, timeoutMs: Int): RouterLink {
         release()
         val spec = WifiNetworkSpecifier.Builder().setSsid(ssid).apply { if (passphrase != null) setWpa2Passphrase(passphrase) }.build()
         val request = NetworkRequest.Builder()
@@ -83,20 +70,20 @@ class RouterNetwork(context: Context) {
             cm.requestNetwork(request, cb, timeoutMs)
             cont.invokeOnCancellation { release() }
         }
-        return RouterLink(network, gateway(network), viaCable = false)
+        return AndroidRouterLink(network, gateway(network), viaCable = false)
     }
 
     /** A USB Ethernet adapter connected to the router (workbench mode). */
-    suspend fun cable(): RouterLink {
+    override suspend fun cable(): RouterLink {
         release()
         @Suppress("DEPRECATION")
         val network = cm.allNetworks.firstOrNull { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true }
             ?: throw NoCableException()
-        return RouterLink(network, gateway(network), viaCable = true)
+        return AndroidRouterLink(network, gateway(network), viaCable = true)
     }
 
     /** Leaves the router's Wi-Fi (Android drops a network nobody requests any more). */
-    fun release() {
+    override fun release() {
         callback?.let { runCatching { cm.unregisterNetworkCallback(it) } }
         callback = null
     }
@@ -118,17 +105,18 @@ class RouterNetwork(context: Context) {
         return lp.routes.firstOrNull { it.gateway is Inet4Address && !it.gateway!!.isAnyLocalAddress }?.gateway?.hostAddress
     }
 
-    companion object {
-        /** An HTTP client that reaches the router only through [link] and trusts only [trust]. */
-        fun httpClient(base: OkHttpClient, link: RouterLink, trust: PinningTrustManager): OkHttpClient =
-            trust.applyTo(base.newBuilder())
-                .socketFactory(link.network.socketFactory)
-                .dns(object : Dns {
-                    override fun lookup(hostname: String) = link.network.getAllByName(hostname).toList()
-                })
-                .connectTimeout(10, TimeUnit.SECONDS)
-                .readTimeout(30, TimeUnit.SECONDS)
-                .retryOnConnectionFailure(false)
-                .build()
+    /** An HTTP client that reaches the router only through [link] and trusts only [pin]. */
+    override fun httpClient(link: RouterLink, pin: CertificatePin): HttpClient {
+        val network = (link as AndroidRouterLink).network
+        val okHttp = PinningTrustManager(pin).applyTo(base.newBuilder())
+            .socketFactory(network.socketFactory)
+            .dns(object : Dns {
+                override fun lookup(hostname: String) = network.getAllByName(hostname).toList()
+            })
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(false)
+            .build()
+        return HttpClient(OkHttp) { engine { preconfigured = okHttp } }
     }
 }

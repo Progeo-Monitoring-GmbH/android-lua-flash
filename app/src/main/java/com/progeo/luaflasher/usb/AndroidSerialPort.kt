@@ -2,7 +2,6 @@ package com.progeo.luaflasher.usb
 
 import com.hoho.android.usbserial.driver.UsbSerialPort
 import com.progeo.lang.tr
-import com.progeo.luaflasher.core.io.SerialPort
 import com.progeo.luaflasher.core.io.SerialPortClosedException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -17,7 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * [SerialPort] on usb-serial-for-android. A reader thread feeds a channel, so protocol code
  * waits with coroutine timeouts and never blocks the USB thread.
  */
-class AndroidSerialPort(private val port: UsbSerialPort) : SerialPort, AutoCloseable {
+class AndroidSerialPort(private val port: UsbSerialPort) : SerialConnection, AutoCloseable {
     private val incoming = Channel<ByteArray>(Channel.UNLIMITED)
     private val running = AtomicBoolean(true)
 
@@ -43,7 +42,7 @@ class AndroidSerialPort(private val port: UsbSerialPort) : SerialPort, AutoClose
         start()
     }
 
-    val isOpen: Boolean get() = running.get() && failure == null
+    override val isOpen: Boolean get() = running.get() && failure == null
 
     private fun closedException(): SerialPortClosedException {
         val reason = failure?.message ?: tr("closed", "geschlossen")

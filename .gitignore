@@ -12,3 +12,8 @@ captures/
 prompts/
 docs/screenshots/
 docs/qr-code.png
+
+# iOS: the Xcode project is generated from iosApp/project.yml (XcodeGen).
+iosApp/*.xcodeproj/
+xcuserdata/
+DerivedData/

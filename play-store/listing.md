@@ -6,9 +6,9 @@ The app itself is English, so English is the default language.
 
 ## Title (max. 30 characters)
 
-`ProGeo LUA Flasher`
+`ProGeo Toolbox`
 
-The launcher name stays `LUA Flasher` (`app_name` in `app/src/main/res/values/strings.xml`).
+The launcher name is the same, `ProGeo Toolbox` (`app_name` in `app/src/main/res/values/strings.xml`).
 
 ## English (default)
 
@@ -18,7 +18,7 @@ The launcher name stays `LUA Flasher` (`app_name` in `app/src/main/res/values/st
 
 **Description**
 
-> ProGeo LUA Flasher is the service app for ProGeo technicians. It installs and configures the
+> ProGeo Toolbox is the service app for ProGeo technicians. It installs and configures the
 > firmware of ProGeo monitoring devices on site, straight from the phone, with a USB-OTG cable.
 >
 > • microBOX boards (ESP8266): install the signed LUA_WLAN firmware and the device configuration,
@@ -40,7 +40,7 @@ The launcher name stays `LUA Flasher` (`app_name` in `app/src/main/res/values/st
 
 **Beschreibung**
 
-> ProGeo LUA Flasher ist die Service-App für ProGeo-Techniker. Sie spielt die Firmware von
+> ProGeo Toolbox ist die Service-App für ProGeo-Techniker. Sie spielt die Firmware von
 > ProGeo-Messgeräten vor Ort auf und konfiguriert sie, direkt vom Handy per USB-OTG-Kabel.
 >
 > • microBOX-Platinen (ESP8266): signierte LUA_WLAN-Firmware und Gerätekonfiguration aufspielen,
