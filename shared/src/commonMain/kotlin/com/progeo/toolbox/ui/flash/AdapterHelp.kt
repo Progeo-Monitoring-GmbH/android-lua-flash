@@ -8,7 +8,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +54,7 @@ private val TabletScreen = Color(0xFFF2F0EF)
 private val OtgPlug = Color(0xFF8A8A8A)
 private val PlugEdge = Color(0xFF9A9A9A)
 private val Done = Color(0xFF2E7D3A)
+private val SocketHole = Color(0xFF4A4A4A)
 
 /** The ProGeo design system's ease-out: engineered, no overshoot. */
 private val Ease = CubicBezierEasing(0.22f, 0.61f, 0.36f, 1f)
@@ -115,8 +115,8 @@ fun AdapterHelp(onRetry: () -> Unit, modifier: Modifier = Modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             StepRow(
                 1, active == 0,
-                tr("Adapter pins into the hole row", "Adapter-Pins in die Lochreihe"),
-                tr("6 pins into the 6 holes on the board edge, GND to GND.", "6 Pins in die 6 Löcher am Board-Rand, GND auf GND."),
+                tr("Adapter pins into the socket", "Adapter-Pins in die Buchsenleiste"),
+                tr("6 pins into the 6-way socket on the board edge, GND to GND.", "6 Pins in die 6-polige Buchse am Board-Rand, GND auf GND."),
             )
             StepRow(
                 2, active == 1,
@@ -147,28 +147,30 @@ fun AdapterHelp(onRetry: () -> Unit, modifier: Modifier = Modifier) {
 
 @Composable
 private fun StepRow(number: Int, active: Boolean, title: String, detail: String) {
+    // Calm on purpose: the steps change every two seconds, so only a slow tint and the number's
+    // colour (the orange of the picture's badges) follow the animation.
     val background by animateColorAsState(
-        if (active) MaterialTheme.colorScheme.surface else Color.Transparent,
-        tween(220, easing = Ease),
+        // Fade the alpha of one colour: from Color.Transparent (black) it would pass through grey.
+        MaterialTheme.colorScheme.surface.copy(alpha = if (active) 0.55f else 0f),
+        tween(600, easing = Ease),
         label = "step-bg",
     )
-    val border by animateColorAsState(
-        if (active) ProGeoColors.Orange else Color.Transparent,
-        tween(220, easing = Ease),
-        label = "step-border",
+    val badge by animateColorAsState(
+        if (active) ProGeoColors.Orange else MaterialTheme.colorScheme.primary,
+        tween(600, easing = Ease),
+        label = "step-badge",
     )
     Surface(
         color = background,
         shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.5.dp, border),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
-                Modifier.size(26.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
+                Modifier.size(26.dp).background(badge, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("$number", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge)
+                Text("$number", color = Color.White, style = MaterialTheme.typography.labelLarge)
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
@@ -179,9 +181,9 @@ private fun StepRow(number: Int, active: Boolean, title: String, detail: String)
 }
 
 /**
- * The whole chain, drawn in a 350 × 240 grid: board on the right with its row of 6 holes, the
+ * The whole chain, drawn in a 350 × 240 grid: board on the right with its 6-way socket, the
  * USB-UART adapter with its 6-pin header, the data cable and the phone or tablet with its OTG
- * adapter. One loop of [t] (0..1): (1) the adapter moves in until its pins sit in the holes,
+ * adapter. One loop of [t] (0..1): (1) the adapter moves in until its pins sit in the socket,
  * (2) the cable runs to the OTG adapter, (3) the OTG adapter lights up and the screen shows a
  * tick; then everything fades and restarts.
  */
@@ -190,8 +192,8 @@ fun AdapterIllustration(t: Float, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
     val badgeStyle = MaterialTheme.typography.labelLarge.copy(color = Color.White, fontWeight = FontWeight.Bold)
     val description = tr(
-        "Setup: the USB serial adapter's 6 pins into the row of 6 holes on the board, the data cable to the OTG adapter, the OTG adapter into the phone or tablet.",
-        "Aufbau: die 6 Pins des USB-Seriell-Adapters in die 6er-Lochreihe des Boards, Datenkabel zum OTG-Adapter, OTG-Adapter ins Handy oder Tablet.",
+        "Setup: the USB serial adapter's 6 pins into the board's 6-way socket, the data cable to the OTG adapter, the OTG adapter into the phone or tablet.",
+        "Aufbau: die 6 Pins des USB-Seriell-Adapters in die 6-polige Buchsenleiste des Boards, Datenkabel zum OTG-Adapter, OTG-Adapter ins Handy oder Tablet.",
     )
 
     // Same timings as the approved design (B · Ganze Kette).
@@ -219,11 +221,6 @@ fun AdapterIllustration(t: Float, modifier: Modifier = Modifier) {
         g.rect(262f, 46f, 58f, 58f, OledFrame, r = 3f, style = g.stroke(1f))
         g.rect(282f, 130f, 30f, 26f, Black, r = 2f)
         for (i in 0..6) g.circle(268f + i * 12f, 204f, 2.5f, Gold)
-        // the single row of 6 plated holes on the left edge; the pins come with the adapter
-        for (i in 0..5) {
-            g.circle(244f, 101.5f + i * 10f, 3.2f, Gold)
-            g.circle(244f, 101.5f + i * 10f, 1.5f, Black2)
-        }
 
         // phone or tablet with the OTG adapter at the bottom
         g.rect(8f, 40f, 82f, 124f, TabletBody, r = 10f)
@@ -253,7 +250,7 @@ fun AdapterIllustration(t: Float, modifier: Modifier = Modifier) {
             drawPath(part, Black, alpha = shown, style = Stroke(6f * s, cap = StrokeCap.Round))
         }
 
-        // the USB-UART adapter with its 6-pin header, hovering in (shadow) until its pins sit in the holes
+        // the USB-UART adapter with its 6-pin header, hovering in (shadow) until its pins sit in the socket
         translate(left = slide * s) {
             val a = Grid(this, s)
             val lift = slide / -36f
@@ -262,13 +259,16 @@ fun AdapterIllustration(t: Float, modifier: Modifier = Modifier) {
             a.rect(174f, 120f, 14f, 16f, PlugEdge, r = 2f, style = a.stroke(0.8f), alpha = shown)
             a.rect(186f, 92f, 42f, 68f, Adapter, r = 3f, alpha = shown)
             a.rect(196f, 115f, 18f, 18f, Black, r = 1.5f, alpha = shown)
-            // narrow plastic spacer, then the 6 pins reaching over the board edge into the holes
+            // narrow plastic spacer, then the 6 pins reaching over the board edge into the socket
             a.rect(225f, 96f, 5f, 60f, Black2, r = 1f, alpha = shown)
             for (i in 0..5) {
                 val y = (101.5f + i * 10f) * s
                 drawLine(Gold, Offset(222f * s, y), Offset(245f * s, y), strokeWidth = 3.2f * s, cap = StrokeCap.Round, alpha = shown)
             }
         }
+        // the board's black 6-way socket on its left edge, drawn over the adapter so the pin ends go into it
+        g.rect(237f, 95f, 13f, 62f, Black, r = 1.5f)
+        for (i in 0..5) g.rect(241f, 100f + i * 10f, 4f, 3f, SocketHole, r = 0.5f)
         g.rect(216f, 86f, 40f, 80f, ProGeoColors.Orange, r = 8f, style = g.stroke(2.5f), alpha = headerRing)
 
         // numbered badges for the three steps
