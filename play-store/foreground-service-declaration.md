@@ -42,7 +42,12 @@ text below.
 
 ## Video (link required, e.g. unlisted YouTube or a shared link)
 
-Record the phone screen (Android's screen recorder), ideally with a second camera on the device.
+`tools/record-fgs-video.ps1` records it on a real phone: it prints the steps below, records the
+screen over adb (touches shown) until Enter, and joins both parts with English title cards into
+`build/play-video/fgs-connected-device.mp4` (needs ffmpeg). For the flashing part connect adb over
+Wi-Fi, since the OTG cable takes the phone's USB port. `-Parts flash` or `-Parts router` records one part.
+
+Record the phone screen, ideally with a second camera on the device.
 About 60–90 seconds, both parts in one video:
 
 **Part 1: flashing a board**

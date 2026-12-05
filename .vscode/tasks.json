@@ -40,7 +40,7 @@
       "type": "process",
       "command": "adb",
       "windows": { "command": "${env:LOCALAPPDATA}\\Android\\Sdk\\platform-tools\\adb.exe" },
-      "args": ["shell", "am", "start", "-S", "-n", "com.progeo.toolbox/.MainActivity"],
+      "args": ["shell", "am", "start", "-S", "-n", "com.progeo.toolbox.develop/com.progeo.toolbox.MainActivity"],
       "presentation": { "reveal": "always", "panel": "shared" },
       "problemMatcher": []
     },

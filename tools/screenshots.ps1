@@ -37,7 +37,9 @@ param(
 
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path (Join-Path $PSScriptRoot "..")
-$package = "com.progeo.toolbox"
+# Debug build: app ID com.progeo.toolbox.develop; the classes stay in com.progeo.toolbox.
+$package = "com.progeo.toolbox.develop"
+$classes = "com.progeo.toolbox"
 $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } elseif ($env:ANDROID_SDK_ROOT) { $env:ANDROID_SDK_ROOT } else { "$env:LOCALAPPDATA\Android\Sdk" }
 $adb = Join-Path $sdk "platform-tools\adb.exe"
 $emulator = Join-Path $sdk "emulator\emulator.exe"
@@ -263,7 +265,7 @@ function ScrollTo([string]$pattern) {
 function Tab([string]$label) { Tap "^$label$" ((@((Ui).SelectNodes("//node") | Where-Object { $_.text -match "^$label$" })).Count - 1) }
 
 function Demo([string]$state) {
-    Adb shell am broadcast -n "$package/.debug.DemoStateReceiver" --es state $state | Out-Null
+    Adb shell am broadcast -n "$package/$classes.debug.DemoStateReceiver" --es state $state | Out-Null
     Start-Sleep -Milliseconds 1500
 }
 
@@ -271,7 +273,7 @@ function Demo([string]$state) {
 function Stored-Bundles { ((Adb shell "run-as $package ls files/bundles 2>/dev/null") -join ' ').Trim() }
 
 function Start-App {
-    Adb shell am start -S -n "$package/.MainActivity" | Out-Null
+    Adb shell am start -S -n "$package/$classes.MainActivity" | Out-Null
     Start-Sleep 5
 }
 
@@ -302,7 +304,7 @@ View "Login" {
         Adb shell chmod 644 /data/local/tmp/lf-login.png
         Adb shell run-as $package cp /data/local/tmp/lf-login.png cache/login.png
         Adb shell rm -f /data/local/tmp/lf-login.png
-        Adb shell am broadcast -n "$package/.debug.DemoStateReceiver" --es login_qr login.png | Out-Null
+        Adb shell am broadcast -n "$package/$classes.debug.DemoStateReceiver" --es login_qr login.png | Out-Null
         $deadline = (Get-Date).AddSeconds(20)
         while (-not (Has '^Home$') -and (Get-Date) -lt $deadline) { Start-Sleep 2 }
         if (Has '^Home$') { return }
@@ -354,7 +356,7 @@ View "Bundle for the screenshots" {
     Adb push $zip /data/local/tmp/lf-bundle.zip | Out-Null
     Adb shell chmod 644 /data/local/tmp/lf-bundle.zip
     Adb shell run-as $package cp /data/local/tmp/lf-bundle.zip cache/import.zip
-    Adb shell am broadcast -n "$package/.debug.DemoStateReceiver" --es import import.zip | Out-Null
+    Adb shell am broadcast -n "$package/$classes.debug.DemoStateReceiver" --es import import.zip | Out-Null
     Start-Sleep 4
     if (-not (Stored-Bundles)) { throw "import failed (see adb logcat -s DemoStateReceiver)" }
     Start-App
@@ -379,7 +381,7 @@ View "New profile (config QR code)" {
 
 View "Profile editor" {
     # Stands in for a scanned config QR code, which an emulator cannot scan.
-    Adb shell am broadcast -n "$package/.debug.DemoStateReceiver" --es demo_profile demo-01 | Out-Null
+    Adb shell am broadcast -n "$package/$classes.debug.DemoStateReceiver" --es demo_profile demo-01 | Out-Null
     Start-Sleep 2
     Tab 'Profiles'
     Shot "08-profiles-list"

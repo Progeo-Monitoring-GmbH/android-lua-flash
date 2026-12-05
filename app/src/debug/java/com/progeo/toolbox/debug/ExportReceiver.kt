@@ -20,9 +20,9 @@ import java.io.File
  * Debug builds only (src/debug): writes the profiles and routers on the phone, decrypted, into
  * the app's private cache (`cache/export/`), for a rescue over adb:
  *
- *     adb shell am broadcast -n com.progeo.toolbox/com.progeo.toolbox.debug.ExportReceiver
+ *     adb shell am broadcast -n com.progeo.toolbox.develop/com.progeo.toolbox.debug.ExportReceiver
  *     adb exec-out run-as com.progeo.toolbox cat cache/export/<file> > <file>
- *     adb shell am broadcast -n com.progeo.toolbox/com.progeo.toolbox.debug.ExportReceiver --ez clear true
+ *     adb shell am broadcast -n com.progeo.toolbox.develop/com.progeo.toolbox.debug.ExportReceiver --ez clear true
  *
  * The files contain secrets (Wi-Fi keys, tokens, router passwords): they stay in the app's
  * private directory and only `run-as` (debug builds) can read them. Only counts are logged.

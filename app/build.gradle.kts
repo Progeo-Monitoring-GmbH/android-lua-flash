@@ -46,6 +46,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Local builds install next to the Play app: own app ID and data, grey icon
+            // (src/debug/res). The Kotlin packages and class names stay com.progeo.toolbox.
+            applicationIdSuffix = ".develop"
+        }
         release {
             // R8 removes unused code (most of material-icons-extended) and resources. The mapping
             // file goes into the bundle, so Play Console shows readable crash stack traces.

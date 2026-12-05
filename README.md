@@ -9,6 +9,7 @@
   - Sets up and updates Teltonika routers (RUT241/986/901) over their web API.
   - Services M5Stack CoreS3 devices running the ProGeo MicroPython firmware.
 - **App ID:** `com.progeo.toolbox` on both platforms. The Kotlin packages are `com.progeo.toolbox` as well. Users of the old app move their data with the encrypted backup (*Settings → Backup*).
+- **Debug builds** install as `com.progeo.toolbox.develop` with a grey icon, next to the Play app on the same device, each with its own data. For adb, give the classes in full: `com.progeo.toolbox.develop/com.progeo.toolbox.MainActivity`.
 - **Build:**
   - Android: `./gradlew assembleDebug`.
   - Tests: `./gradlew :lang:jvmTest :core:jvmTest :teltonika:jvmTest :shared:testAndroidHostTest`.

@@ -18,7 +18,7 @@ import okio.Path.Companion.toOkioPath
  * Debug builds only (src/debug): puts the flash wizard into a given step with example data,
  * so every wizard screen can be looked at without a board. Open the wizard first, then:
  *
- *     adb shell am broadcast -n com.progeo.toolbox/com.progeo.toolbox.debug.DemoStateReceiver --es state writing
+ *     adb shell am broadcast -n com.progeo.toolbox.develop/com.progeo.toolbox.debug.DemoStateReceiver --es state writing
  *
  * States: idle, boot, syncing, writing, normal, installing, done, failed.
  */
