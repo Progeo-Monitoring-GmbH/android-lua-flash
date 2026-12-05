@@ -257,15 +257,19 @@ fun AdapterIllustration(t: Float, modifier: Modifier = Modifier) {
         translate(left = slide * s) {
             val a = Grid(this, s)
             val lift = slide / -36f
-            a.rect(186f + 1f + 4f * lift, 92f + 1f + 4f * lift, 64f, 68f, Color.Black, r = 3f, alpha = shown * (0.12f + 0.18f * lift))
+            a.rect(186f + 1f + 4f * lift, 92f + 1f + 4f * lift, 44f, 68f, Color.Black, r = 3f, alpha = shown * (0.12f + 0.18f * lift))
             a.rect(174f, 120f, 14f, 16f, Pad, r = 2f, alpha = shown)
             a.rect(174f, 120f, 14f, 16f, PlugEdge, r = 2f, style = a.stroke(0.8f), alpha = shown)
-            a.rect(186f, 92f, 56f, 68f, Adapter, r = 3f, alpha = shown)
-            a.rect(198f, 115f, 18f, 18f, Black, r = 1.5f, alpha = shown)
-            a.rect(238f, 95f, 12f, 62f, Black2, r = 1.5f, alpha = shown)
-            for (i in 0..5) a.rect(242.25f, 99.75f + i * 10f, 3.5f, 3.5f, Gold, alpha = shown)
+            a.rect(186f, 92f, 42f, 68f, Adapter, r = 3f, alpha = shown)
+            a.rect(196f, 115f, 18f, 18f, Black, r = 1.5f, alpha = shown)
+            // narrow plastic spacer, then the 6 pins reaching over the board edge into the holes
+            a.rect(225f, 96f, 5f, 60f, Black2, r = 1f, alpha = shown)
+            for (i in 0..5) {
+                val y = (101.5f + i * 10f) * s
+                drawLine(Gold, Offset(222f * s, y), Offset(245f * s, y), strokeWidth = 3.2f * s, cap = StrokeCap.Round, alpha = shown)
+            }
         }
-        g.rect(230f, 86f, 28f, 80f, ProGeoColors.Orange, r = 8f, style = g.stroke(2.5f), alpha = headerRing)
+        g.rect(216f, 86f, 40f, 80f, ProGeoColors.Orange, r = 8f, style = g.stroke(2.5f), alpha = headerRing)
 
         // numbered badges for the three steps
         listOf(Offset(232f, 74f), Offset(150f, 222f), Offset(22f, 186f)).forEachIndexed { i, c ->
