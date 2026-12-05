@@ -37,24 +37,24 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import com.progeo.core.ui.theme.ProGeoColors
 
 // Colors of the real controller (see the photo in the wizard design).
-private val Pcb = Color(0xFF2E7D3A)
-private val PcbEdge = Color(0xFF1F5E2A)
-private val Gold = Color(0xFFD4A837)
-private val Black = Color(0xFF1C1C1C)
-private val Black2 = Color(0xFF151515)
-private val Metal = Color(0xFFBDBDBD)
-private val MetalDark = Color(0xFF8A8A8A)
-private val Pad = Color(0xFFC9C9C9)
-private val OledFrame = Color(0xFFDADADA)
-private val OledScreen = Color(0xFF0B0B12)
-private val Ribbon = Color(0xFFC98A1B)
-private val PinHeaderGreen = Color(0xFF8FCB7A)
-private val Terminal = Color(0xFF3FA65A)
-private val Adapter = Color(0xFF1F5FAE)
-private val JumperCap = Color(0xFFFBBC15)
-private val JumperEdge = Color(0xFF9A6B00)
-private val ButtonBody = Color(0xFF3A3A3A)
-private val Plunger = Color(0xFFEDEDED)
+internal val Pcb = Color(0xFF2E7D3A)
+internal val PcbEdge = Color(0xFF1F5E2A)
+internal val Gold = Color(0xFFD4A837)
+internal val Black = Color(0xFF1C1C1C)
+internal val Black2 = Color(0xFF151515)
+internal val Metal = Color(0xFFBDBDBD)
+internal val MetalDark = Color(0xFF8A8A8A)
+internal val Pad = Color(0xFFC9C9C9)
+internal val OledFrame = Color(0xFFDADADA)
+internal val OledScreen = Color(0xFF0B0B12)
+internal val Ribbon = Color(0xFFC98A1B)
+internal val PinHeaderGreen = Color(0xFF8FCB7A)
+internal val Terminal = Color(0xFF3FA65A)
+internal val Adapter = Color(0xFF1F5FAE)
+internal val JumperCap = Color(0xFFFBBC15)
+internal val JumperEdge = Color(0xFF9A6B00)
+internal val ButtonBody = Color(0xFF3A3A3A)
+internal val Plunger = Color(0xFFEDEDED)
 
 /** Darker than the brand orange so the small state words stay readable on the light panels. */
 private val ActionText = Color(0xFFC2410C)
@@ -112,8 +112,8 @@ fun BoardIllustration(jumperSet: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** Draws in the 320 × 200 design grid. */
-private class Grid(val scope: DrawScope, val s: Float) {
+/** Draws in a design grid scaled by [s]: 320 × 200 here, 350 × 240 in [AdapterIllustration]. */
+internal class Grid(val scope: DrawScope, val s: Float) {
     fun o(x: Float, y: Float) = Offset(x * s, y * s)
 
     fun rect(x: Float, y: Float, w: Float, h: Float, color: Color, r: Float = 0f, style: DrawStyle = Fill, alpha: Float = 1f) =

@@ -292,13 +292,7 @@ private fun SetupContent(vm: FlashSetupViewModel) {
             }
         }
 
-        Text(
-            devices.firstOrNull()?.let { "Adapter: ${it.label}" } ?: tr(
-                "No USB serial adapter found. Use an OTG adapter and a data cable.",
-                "Kein USB-Seriell-Adapter gefunden. Verwende einen OTG-Adapter und ein Datenkabel.",
-            ),
-            color = if (devices.isEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-        )
+        AdapterStatus(devices.firstOrNull()?.label)
         vm.error?.let { MessageCard(it) }
 
         Button(
@@ -317,8 +311,9 @@ private fun SetupContent(vm: FlashSetupViewModel) {
                     }
                 }
             },
+            // Only with an adapter attached: AdapterStatus above shows how to connect one.
             enabled = !vm.starting && vm.bundleId != null && vm.template != null &&
-                errors.isEmpty() && vm.deviceHash.isNotBlank(),
+                errors.isEmpty() && vm.deviceHash.isNotBlank() && devices.isNotEmpty(),
             modifier = Modifier.fillMaxWidth(),
         ) { Text(tr("Start", "Starten")) }
     }

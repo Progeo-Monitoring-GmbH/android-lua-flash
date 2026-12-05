@@ -38,6 +38,7 @@ import com.progeo.lang.tr
 import com.progeo.core.ui.Section
 import com.progeo.toolbox.AppGraph
 import com.progeo.toolbox.core.FlasherException
+import com.progeo.toolbox.ui.flash.AdapterStatus
 import kotlinx.coroutines.launch
 
 class ReadFromControllerViewModel : ViewModel() {
@@ -101,13 +102,7 @@ fun ReadFromControllerScreen(onBack: () -> Unit, onSaved: (String) -> Unit) {
                     ),
                     style = MaterialTheme.typography.bodySmall,
                 )
-                Text(
-                    devices.firstOrNull()?.let { "Adapter: ${it.label}" } ?: tr(
-                        "No USB serial adapter found. Use an OTG adapter and a data cable.",
-                        "Kein USB-Seriell-Adapter gefunden. Verwende einen OTG-Adapter und ein Datenkabel.",
-                    ),
-                    color = if (devices.isEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                )
+                AdapterStatus(devices.firstOrNull()?.label)
                 Button(
                     onClick = { vm.read(graph, onSaved) },
                     enabled = !vm.busy && devices.isNotEmpty(),
